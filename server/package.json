@@ -1,0 +1,19 @@
+{
+  "name": "zero-c2-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Authorized Android security-lab controller and dashboard",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "simulate": "node tools/simulator.js",
+    "prepare-apk": "node tools/prepare_apk.js",
+    "postinstall": "node tools/prepare_apk.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

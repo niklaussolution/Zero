@@ -1,0 +1,246 @@
+# Test Results
+
+சோதனை தேதி: 2026-11-28. Environment: Windows 10 (host), Node v22.23.2, Temurin JDK 21.0.13.1, Android SDK 34, Pixel_7 AVD (Android 15 / API 35, x86_64), Chrome (agent-browser), cloudflared quick tunnel.
+
+---
+
+## 1. Build
+
+| Check | Result |
+|---|---|
+| `gradlew assembleDebug` | Verified BUILD SUCCESSFUL |
+| Final APK | `android\app\build\outputs\apk\debug\app-debug.apk`, **1,416,395 bytes** (15:26 local) |
+| Build ordering | APK timestamp 15:26:26 > `NetworkMonitor.java` 15:26:00 → network-reconnect code உள்ள build-ல் உள்ளது |
+| SHA-256 | `51E47544B4D38997AC241A75AA7D1AA0D3FE38AC501485D7BD5CFAF4E672E8B0` |
+| Package | `com.zeroagent.lab`, versionCode 1, versionName 1.0 |
+| minSdk / targetSdk / compileSdk | 24 / 34 / 34 |
+| Served APK identical to build output | Verified `cmp` match |
+
+---
+
+## 2. Multi-user end-to-end (`node tools/e2e_test.js`)
+
+**RESULT: 32/32 checks passed — இரண்டு முறை தொடர்ச்சியாக.**
+
+Run 1: `test-artifacts/e2e-run1.log` → `RESULT: 32/32 checks passed`
+Run 2: `test-artifacts/e2e-run2.log` → `RESULT: 32/32 checks passed`
+
+| # | Check | Observed |
+|---|---|---|
+| 1 | Server health | JSON `{ok:true,...}` |
+| 2 | Admin bootstrap login (token as password) | 200 + `zero_session` cookie |
+| 3 | Unauthenticated API rejected | 401 |
+| 4 | Dashboard WS without session | close code `4001` |
+| 5 | Admin creates operator `alice` | 200, role `user` |
+| 6 | Operator password login | 200 |
+| 7 | Per-user enrollment key issued | key + `/d/<key>` URL |
+| 8 | Non-admin blocked from admin API | 403 |
+| 9 | Operator sees only own devices | 2/2 owned by `alice` |
+| 10 | Admin sees every device | sim-admin, sim-alice, sim-alice-2 (persisted lab devices உட்பட) |
+| 11 | Two devices under one operator | 2 |
+| 12 | Operator cannot read another user's device data | `GET /api/devices/sim-admin/location` → 403 |
+| 13 | Operator dashboard WS connected | open |
+| 14 | Operator cannot select another user's device | `not authorized` log |
+| 15 | Operator can select own device | snapshot `sim-alice` |
+| 16 | Screen frame received | compact PNG, >1 KB |
+| 17 | Camera frame + facing flag | front flag = 1 |
+| 18 | Audio recorded as WAV | RIFF header, >44 bytes |
+| 19 | Location event | numeric lat/lon |
+| 20 | Contacts dump stored for owner | 3 records |
+| 21 | File listing | 4 entries |
+| 22 | File downloaded by owner | 176,000 bytes, REST 200 |
+| 23 | Admin supervision read | 200 |
+| 24 | WhatsApp DB pulled | stored in `wa` bucket |
+| 25 | Shell command | `uid=0(root)` |
+| 26 | Action acknowledged | log event |
+| 27 | Operator reorders own devices | `sim-alice-2 > sim-alice` |
+| 28 | Operator cannot reorder another user's device | 403 |
+| 29 | Old key rejected after rotation | WS close `4003` |
+| 30 | New key accepted | opened, not `4003` |
+| 31 | Admin reassigns device to operator | owner `alice`, visible |
+| 32 | Logout invalidates session | `/api/me` → 401 |
+
+Artifacts: `screen-frame.png`, `download-check.bin`, `sim-alice/audio/*.wav`, `sim-alice/wa/*`.
+
+> Test தொடக்கத்தில் ஏற்கனவே உள்ள `sim-*` device-களை admin API மூலம் delete செய்கிறது (repeatability). அதனால் சொந்த `sim-*` device இருந்தால் முன் backup எடுக்கவும்.
+
+---
+
+## 3. Cross-network check over public HTTPS/WSS (`node tools/wan_check.js`)
+
+Public host: `https://applied-formats-therapeutic-comedy.trycloudflare.com` (cloudflared quick tunnel → `localhost:8080`; ephemeral URL).
+
+Command:
+
+```bat
+cd F:\Zero\server
+set BASE=https://applied-formats-therapeutic-comedy.trycloudflare.com
+set PASSWORD=<admin token>
+set DEVICE_ID=sim-tunnel
+node tools\wan_check.js
+```
+
+**RESULT: PASS — remote path carries screen+camera+audio+shell** (இரண்டு முறை; `test-artifacts/wan-check-2.log`).
+
+| Stage | Observed |
+|---|---|
+| HTTPS login | HTTP 200 + session cookie |
+| Dashboard WebSocket | `wss://.../ws?role=dashboard` connected |
+| Screen frames | 8 frames, largest **5,041 bytes** |
+| Camera frames | 4 frames, largest **6,244 bytes** |
+| Audio frames | 11 |
+| Shell output | `uid=0(root) gid=0(root) context=u:r:su:s0` |
+
+Note: முதல் WAN run-ல் largest screen frame 777,922 bytes ஆக இருந்தது — அது முந்தைய simulator run-இன் cached `frames/last.jpg` preview. Simulator compact frames-க்கு மாறிய பிறகு இரண்டாவது run 5,041 bytes; இரண்டுமே PASS.
+
+---
+
+## 4. Real APK — Android 15 emulator (local)
+
+Installed via `adb install -r`, configured through `zeroagent://enroll`, runtime permissions + all-files appop granted.
+
+| Capability | Observed evidence |
+|---|---|
+| Agent connects | `hello`: `Google sdk_gphone64_x86_64`, Android 15, root false, battery 100, 9/9 permissions |
+| Service lifecycle | force-stop → relaunch → reconnect; foreground service running |
+| File manager listing | `/sdcard` returned standard entries (Alarms … Pictures); WAN session-ல் **54 entries** |
+| Screen capture | Log `capture started 1080x2400`; server `frames/last.jpg` = **JPEG 720x1600, 99,678 bytes** (`test-artifacts/real-device-screen.jpg`) |
+| Audio | WAV 128,044 bytes (~4 s, 16 kHz PCM16) (`test-artifacts/real-device-audio.wav`) |
+| Location | `12.971600, 77.594598`, accuracy 5 m, provider `gps` |
+| Camera | Emulator returned `CAMERA_DISABLED (1): ... Camera "10" disabled due to camera mute`; error surfaced to dashboard Logs |
+
+Notes:
+
+- Screen capture required the Android system consent dialog (`Share or record an app`). After approval, the JPEG above was produced. Consent is per session and cannot be automated away.
+- Emulator camera is muted by the AVD image; validate camera frames on a physical phone.
+- SMS/contacts/call-log queries were not exercised against populated data in the emulator (empty image). Code path and server merging are covered by the simulator.
+
+---
+
+## 5. Real APK — different network (public tunnel)
+
+| Check | Observed |
+|---|---|
+| Device reachability | Device `8637f240-63cf-45ac-8ca2-eb1df2d7791a` connected through the public tunnel; `meta.json` → `lastIp: 223.239.62.232`, `lastRemote: 127.0.0.1` (public edge IP + tunnel socket) |
+| Dashboard over HTTPS | Public login + dashboard loaded; live device list |
+| Live file manager over WSS | `/sdcard` listing with **54 entries** returned to the public dashboard |
+| Binary relay over WSS | Live frames relayed (778,430–778,759 bytes per frame during that session) |
+| Multi-user on public URL | Admin sees all; operator sees own devices only (below) |
+
+Real-device screen capture over WAN was not repeated because MediaProjection consent needs a human tap on the emulator's picker (the picker exposes only app tiles, no "Entire screen"). Local real-device capture is proven in section 4; WAN transport is proven with simulator frames + real-device file listing.
+
+---
+
+## 6. Dashboard UI — public HTTPS with two accounts
+
+| Check | Result |
+|---|---|
+| Login page over `https://…trycloudflare.com` | 200, username/password form |
+| Admin login | Dashboard loaded; devices show owner labels (`@alice`, `@admin`), ▲▼ order buttons |
+| Admin panel | CREATE OPERATOR form (username, password, display name, role) — `test-artifacts/ui/admin-panel.png` |
+| Operator `alice` login | Only alice-owned devices (Alice Tablet/Phone, reassigned Admin Phone, key-probe); admin's WAN Test Phone + Google emulator list-ல் இல்லை — `test-artifacts/ui/operator-isolation.png` |
+| Admin tab for operator | UI-ல் இல்லை; `/api/admin/*` → 403 (E2E) |
+| JS syntax | `node --check public/app.js` clean |
+
+---
+
+## 7. WhatsApp parser
+
+```
+python tools/make_fixture.py
+python tools/wa_export.py tools/fixtures/msgstore.db --list-chats
+```
+
+```
+919000000001@s.whatsapp.net    919000000001@s.whatsapp.net 2 messages
+919000000002@s.whatsapp.net    919000000002@s.whatsapp.net 1 messages
+120363000000000001@g.us        Lab Team                   1 messages
+total: 4 messages in 3 chats
+```
+
+JSON + CSV export verified (`test-artifacts/wa-export.json`, `wa-export.csv`). Encrypted `crypt14` files are rejected with an explicit message.
+
+---
+
+## 8. Not verified (remaining gaps)
+
+| Item | Reason |
+|---|---|
+| WhatsApp pull from a real rooted phone | No rooted physical device available; simulated transfer + parser fixture verified |
+| SMS / contacts / calls on real populated data | Emulator image empty |
+| Camera frames on physical hardware | Emulator camera muted |
+| Upload/delete on real device | Protocol implemented; only simulator acknowledged |
+| Reboot persistence | Android 14+/15 background FGS restrictions; best-effort receiver |
+| Browser audio playback (audible) | Server WAV verified; playback code not audibly monitored |
+| Real-device screen capture over WAN | MediaProjection picker needs a human tap; transport proven separately |
+| Long-running public exposure hardening | Quick tunnel only; no 2FA/audit pipeline |
+| Actual Render deploy | No Render account in this environment; Render-style boot simulated locally |
+| Cold start / 15-min sleep behaviour | Render platform behaviour cannot be produced locally |
+
+---
+
+## 9. Render deployment readiness (local simulation)
+
+Render changes (`RENDER_EXTERNAL_URL`, `ZERO_DATA`, `ADMIN_*` bootstrap, bundled APK) were
+verified with `test-artifacts/render-verify/boot.js`, which spawns the real server against an
+empty temp data dir with Render-like environment variables:
+
+```
+PASS  server starts on an empty data dir
+PASS  ADMIN_PASSWORD works for login
+PASS  device key comes from ADMIN_DEVICE_KEY — 0123456789abcdef01234567
+PASS  enrollment page deep-links the public URL
+PASS  APK download served from bundle — 1416395 bytes
+PASS  banner reports env-provided key
+PASS  banner omits ephemeral warning when ZERO_DATA is set
+PASS  server restarts on the existing data dir
+PASS  device key survives a restart
+PASS  no duplicate bootstrap banner after restart
+RESULT: all bootstrap checks passed
+```
+
+Config detection:
+
+```
+RENDER_EXTERNAL_URL only      -> onRender=true,  ephemeralHint=true,  publicBaseUrl=https://zeroagent-lab.onrender.com
+RENDER_EXTERNAL_URL+ZERO_DATA -> onRender=true,  ephemeralHint=false
+PUBLIC_BASE_URL+RENDER_*      -> publicBaseUrl=https://lab.example.com (explicit wins)
+no env                        -> onRender=false, ephemeralHint=false
+```
+
+Local regression after the Render changes: `e2e_test.js` → `RESULT: 32/32 checks passed`
+(`test-artifacts/render-verify/e2e-run3.log`).
+
+Still required on the user's side: push to GitHub, create the Render Blueprint, then run the
+real-device flow from `docs/RENDER-DEPLOY.md`.
+
+---
+
+## 10. Reproduce
+
+```bat
+cd F:\Zero\server
+npm install
+npm start
+```
+
+Second terminal:
+
+```bat
+cd F:\Zero\server
+node tools\e2e_test.js
+```
+
+Expected: `RESULT: 32/32 checks passed`. Test spawns its own simulators and writes artifacts to `F:\Zero\test-artifacts`; server must already be running.
+
+Remote path:
+
+```bat
+cd F:\Zero\server
+cloudflared tunnel --url http://localhost:8080
+REM other terminal, with the printed URL:
+set BASE=https://<random>.trycloudflare.com
+set PASSWORD=<admin-password-or-token>
+set DEVICE_ID=sim-tunnel
+node tools\wan_check.js
+```

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZeroAgent — Operator dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">ZeroAgent <span>LAB</span></div>
+    <div class="user-chip" id="userChip"></div>
+    <button class="primary" id="addDeviceBtn">+ Add device</button>
+    <div class="muted">My devices <span id="deviceCount"></span></div>
+    <div class="device-list" id="deviceList"></div>
+    <div class="sidebar-footer">
+      <span id="connState">connecting…</span>
+      <button class="small" id="logout">logout</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <h1 id="deviceTitle">No device selected</h1>
+        <div class="muted" id="deviceMeta">Choose a device from the left panel</div>
+      </div>
+      <div class="pills" id="statePills">
+        <span class="pill" data-pill="screen">screen</span>
+        <span class="pill" data-pill="camera">camera</span>
+        <span class="pill" data-pill="audio">audio</span>
+        <span class="pill" data-pill="location">location</span>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="screen">Screen</button>
+      <button class="tab" data-tab="camera">Camera</button>
+      <button class="tab" data-tab="audio">Audio</button>
+      <button class="tab" data-tab="location">Location</button>
+      <button class="tab" data-tab="data">SMS / Contacts / Calls</button>
+      <button class="tab" data-tab="files">Files</button>
+      <button class="tab" data-tab="whatsapp">WhatsApp</button>
+      <button class="tab" data-tab="console">Shell</button>
+      <button class="tab" data-tab="actions">Actions</button>
+      <button class="tab" data-tab="logs">Logs</button>
+      <button class="tab" data-tab="admin" id="adminTab" style="display:none">Admin</button>
+    </nav>
+
+    <div class="panels">
+      <section class="panel active" data-panel="screen">
+        <div class="card">
+          <h2>Live screen</h2>
+          <div class="row" style="margin-bottom:10px">
+            <button class="primary" id="screenStart">Start stream</button>
+            <button id="screenStop">Stop</button>
+            <span class="muted" id="screenInfo">idle</span>
+          </div>
+          <canvas id="screenCanvas" class="screen" width="720" height="1280"></canvas>
+          <p class="hint" style="margin-top:10px">Screen capture only starts after the device owner approves Android’s
+            MediaProjection dialog (Setup step 3). If the stream stays idle, ask the tester to approve the dialog and press Start again.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="camera">
+        <div class="card">
+          <h2>Live camera</h2>
+          <div class="row" style="margin-bottom:10px">
+            <select id="cameraFacing">
+              <option value="back">Back camera</option>
+              <option value="front">Front camera</option>
+            </select>
+            <button class="primary" id="cameraStart">Start camera</button>
+            <button id="cameraStop">Stop</button>
+            <span class="muted" id="cameraInfo">idle</span>
+          </div>
+          <canvas id="cameraCanvas" width="960" height="720"></canvas>
+          <p class="hint" style="margin-top:10px">Most devices cannot stream both cameras at once; switching facing restarts the camera on that lens.</p>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="audio">
+        <div class="card">
+          <h2>Live microphone</h2>
+          <div class="row">
+            <button class="primary" id="audioStart">Start listening</button>
+            <button id="audioStop">Stop</button>
+            <span class="muted" id="audioState">idle</span>
+          </div>
+          <p class="hint">Audio is streamed as PCM16 / 16 kHz and recorded server-side as WAV.</p>
+        </div>
+        <div class="card">
+          <h2>Recordings</h2>
+          <div class="row" style="margin-bottom:8px"><button id="audioRefresh">Refresh clips</button></div>
+          <div id="audioClips" class="muted">No clips loaded.</div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="location">
+        <div class="card">
+          <h2>Location</h2>
+          <div class="row">
+            <button class="primary" id="locStart">Start tracking</button>
+            <button id="locStop">Stop</button>
+            <button id="locRefresh">Refresh</button>
+            <a id="locMap" class="tag" target="_blank" rel="noopener">Open last point in map</a>
+            <span class="muted" id="locCount"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Time</th><th>Latitude</th><th>Longitude</th><th>Accuracy</th><th>Provider</th></tr></thead>
+              <tbody id="locTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="data">
+        <div class="card">
+          <h2>Device data</h2>
+          <div class="row">
+            <select id="dataKind">
+              <option value="contacts">Contacts</option>
+              <option value="sms">SMS</option>
+              <option value="calls">Call logs</option>
+            </select>
+            <button class="primary" id="dataLoad">Fetch from device</button>
+            <button id="dataRefresh">Reload saved</button>
+            <input id="dataSearch" class="grow" placeholder="Filter…">
+            <a id="dataExport" class="tag" download>Export JSON</a>
+          </div>
+          <p class="hint" id="dataInfo">No dump loaded.</p>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead id="dataHead"></thead>
+              <tbody id="dataBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="files">
+        <div class="card">
+          <h2>Device file manager</h2>
+          <div class="row">
+            <button id="fileUp">Up</button>
+            <input id="filePath" class="grow" value="/sdcard" placeholder="/sdcard">
+            <button id="fileGo">Open</button>
+            <button id="fileRefresh">Refresh</button>
+            <button id="fileMkdir">New folder</button>
+            <button id="fileUploadBtn">Upload</button>
+            <input type="file" id="fileUpload" style="display:none">
+          </div>
+          <p class="hint">Direct filesystem access works for shared storage; root-only paths use the device’s <code>su</code> shell.</p>
+        </div>
+        <div class="card">
+          <h2>Entries <span class="muted" id="fileInfo"></span></h2>
+          <div id="fileList" class="muted">Open a path to list files.</div>
+        </div>
+        <div class="card">
+          <h2>Transferred files</h2>
+          <div id="storedFiles" class="muted">No transfers yet.</div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="whatsapp">
+        <div class="card">
+          <h2>WhatsApp extraction (rooted test device)</h2>
+          <div class="row">
+            <button class="primary" id="waPull">Pull WhatsApp databases</button>
+            <span class="muted" id="waState">idle</span>
+          </div>
+          <p class="hint">The agent copies <code>msgstore.db</code>, <code>wa.db</code> and the key material from
+            <code>/data/data/com.whatsapp</code> using root. Without root this action fails — that is expected Android behaviour,
+            not a bug in the lab.</p>
+          <p class="hint">Parse the pulled plaintext database with
+            <code>python server/tools/wa_export.py server/data/devices/&lt;id&gt;/wa/com.whatsapp__msgstore.db</code>
+            to produce JSON/CSV of chats and messages.</p>
+        </div>
+        <div class="card">
+          <h2>Pulled artifacts</h2>
+          <div id="waFiles" class="muted">Nothing pulled yet.</div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="console">
+        <div class="card">
+          <h2>Shell</h2>
+          <div class="row">
+            <input id="cmdInput" class="grow" placeholder="id; getprop ro.product.model" spellcheck="false">
+            <label class="muted"><input type="checkbox" id="cmdRoot" checked> root</label>
+            <button class="primary" id="cmdRun">Run</button>
+            <button id="cmdClear">Clear</button>
+          </div>
+          <pre id="consoleOut">Ready.</pre>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="actions">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Toast message</h2>
+            <div class="row">
+              <input id="toastText" class="grow" value="Authorized lab test notification">
+              <button id="toastSend">Show</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Open URL</h2>
+            <div class="row">
+              <input id="urlText" class="grow" value="https://example.com">
+              <button id="urlSend">Open</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Vibrate</h2>
+            <button id="vibrateBtn">Vibrate device</button>
+          </div>
+          <div class="card">
+            <h2>Lock screen</h2>
+            <button id="lockBtn" class="danger">Lock (root)</button>
+            <p class="hint">Uses <code>su -c input keyevent 223</code>; non-root devices reject it.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="logs">
+        <div class="card">
+          <h2>Event log</h2>
+          <div class="row" style="margin-bottom:8px"><button id="logClear">Clear</button></div>
+          <pre id="logBox" style="max-height:60vh"></pre>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="admin">
+        <div class="card">
+          <h2>Create operator</h2>
+          <div class="row">
+            <input id="nuName" placeholder="username (3-32)">
+            <input id="nuPass" type="password" placeholder="password (8+)" autocomplete="new-password">
+            <input id="nuDisplay" placeholder="display name (optional)">
+            <select id="nuRole">
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+            <button class="primary" id="nuCreate">Create user</button>
+          </div>
+          <p class="hint" id="adminInfo">Each operator gets their own enrollment key and sees only their own devices.</p>
+        </div>
+
+        <div class="card">
+          <h2>Users</h2>
+          <div class="table-wrap" style="max-height:32vh">
+            <table>
+              <thead>
+                <tr><th>User</th><th>Role</th><th>Devices</th><th>Last login</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="userTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>All devices</h2>
+          <div class="table-wrap" style="max-height:40vh">
+            <table>
+              <thead>
+                <tr><th>Device</th><th>Online</th><th>Owner</th><th>Assign owner</th><th>Alias</th></tr>
+              </thead>
+              <tbody id="adminDeviceTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="modal" id="addDeviceModal">
+  <div class="modal-card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Add a device</h2>
+      <button class="small" id="modalClose">close</button>
+    </div>
+    <p class="hint">Each device installs the APK, opens the link below, and grants permissions. Devices are visible only to you
+      (admins can see all). The link works across networks — it uses the server’s public URL.</p>
+    <div class="field">
+      <label>Enrollment link</label>
+      <div class="row"><input id="enrollUrl" class="grow" readonly><button class="small" id="copyUrl">copy</button></div>
+    </div>
+    <div class="field">
+      <label>Enrollment key</label>
+      <div class="row"><input id="enrollKey" class="grow" readonly><button class="small" id="copyKey">copy</button></div>
+    </div>
+    <div class="field">
+      <label>APK</label>
+      <div class="row"><a id="apkLink" class="tag" download>download APK</a></div>
+    </div>
+    <div class="row">
+      <button id="rotateKey" class="danger">Rotate my device key</button>
+      <span class="hint">Rotating invalidates the old key; already-enrolled devices keep their session until they reconnect.</span>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

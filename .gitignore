@@ -1,0 +1,24 @@
+# Android build output
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+
+# Server runtime
+server/node_modules/
+server/data/
+server/server.log
+
+# The bundled APK IS committed on purpose: PaaS hosts (Render) deploy only
+# the repository, so the live server needs public/zeroagent.apk to serve it.
+!server/public/zeroagent.apk
+
+# Test output / local toolchain
+/test-artifacts/
+/tools/
+/build.log
+server/tools/fixtures/ui.xml
+
+# OS/editor
+.DS_Store
+Thumbs.db

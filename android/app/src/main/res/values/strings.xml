@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZeroAgent</string>
+    <string name="notif_channel">Agent Service</string>
+    <string name="notif_title">ZeroAgent</string>
+    <string name="notif_text">Session is active</string>
+</resources>

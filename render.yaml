@@ -1,0 +1,38 @@
+# Render Blueprint for ZeroAgent (authorized lab build).
+# Deploy: push this repo to GitHub -> Render Dashboard -> New -> Blueprint -> pick the repo.
+services:
+  - type: web
+    name: zeroagent-lab
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --omit=dev && node tools/prepare_apk.js
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: NODE_ENV
+        value: production
+      # Stable bootstrap admin. ADMIN_DEVICE_KEY must NOT change, otherwise
+      # every already-enrolled phone is rejected with close code 4003.
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_DEVICE_KEY
+        generateValue: true
+      # Optional: set this only when a persistent disk is attached (paid plan).
+      # - key: ZERO_DATA
+      #   value: /var/data
+
+# To keep users.json / device data across deploys (recommended for multi-user):
+#   1) upgrade the service to a paid plan that supports disks
+#   2) add the block below and set ZERO_DATA=/var/data
+#
+#    disk:
+#      name: zeroagent-data
+#      mountPath: /var/data
+#      sizeGB: 1
