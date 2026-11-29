@@ -55,5 +55,12 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        probeA11y {
+            minifyEnabled false
+            shrinkResources false
+            if (keystoreFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 }

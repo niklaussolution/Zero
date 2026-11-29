@@ -384,3 +384,86 @@ Permission இல்லாமல் SMS/call content எடுக்க இர�
 எனவே: **Play Protect ON-ல இருக்கிற, link-லேர்ந்து install ஆகிற build-ல
 on-demand SMS/call கிடையாது.** அந்த capability வேண்டும்na `full` build-ஐ ADB-ல
 install பண்ணணும் — Play Protect அந்த install path-ஐ தடுக்காது.
+
+---
+
+## 11. Accessibility — install gate, enable gate, and what it can read
+
+### 11.1 Gate 1: the declaration makes the link install fail
+
+Play Protect-ன் verdict **permission set-ஐ மட்டும்** பொருத்தது இல்ல. Accessibility
+service declaration மட்டும் சேர்த்தாலே install fail ஆகுது. ஒரே சாதனத்தில்,
+ஒரே boot-ல், 40 வினாடி இடைவெளியில் இரண்டு APK-கள்:
+
+| APK | Declarations | Finsky verdict | முடிவு |
+|---|---|---|---|
+| `probeA11y` | 22 perms + `BIND_ACCESSIBILITY_SERVICE` (**no** `WRITE_SECURE_SETTINGS`) | `VERIFICATION_ALLOW` | `PackageManager: Install not allowed for file:///…` → `INSTALL_FAILED_VERIFICATION_FAILURE` |
+| `light` | 22 perms, எதுவும் இல்லை | `VERIFICATION_ALLOW` | **installed** |
+
+இரண்டுக்கும் Finsky `ALLOW` சொன்னது — அதனால இது Play Protect-ன் cloud verdict
+இல்ல, **installer-ன் refusal**. `WRITE_SECURE_SETTINGS` இல்லாததால, இந்த refusal
+accessibility declaration-ஐ மட்டும் சார்ந்தது.
+
+### 11.2 Gate 2: enabling needs two user steps, not a popup
+
+ADB-ல install பண்ணினாலும், sideloaded app-க்கு Android 13+ "restricted settings"
+போடுது. Settings → Accessibility → Downloaded apps-ல்:
+
+```
+ZeroAgent
+Controlled by Restricted Setting
+```
+
+அதைத் திறந்தா:
+
+```
+App was denied access
+Access to this permission can put your personal and financial info at risk.
+It's possible the app won't work properly without this restricted permission.
+[OK]
+```
+
+அதாவது app-லேர்ந்து ஒரு popup காட்டி accessibility கேட்க **முடியாது**. App செய்ய
+முடிந்தது `Settings.ACTION_ACCESSIBILITY_SETTINGS`-ஐத் திறப்பது மட்டும்.
+
+சரியான வரிசை:
+
+1. App info → ⋮ → **Allow restricted settings**
+   (சமமானது: `adb shell appops set com.zeroagent.lab ACCESS_RESTRICTED_SETTINGS allow`)
+2. Settings → Accessibility → ZeroAgent → toggle
+3. **"Allow ZeroAgent to have full control of your device?"** → **Allow**
+
+படி 3-ல் தான் popup வருது — ஆனா அது படி 1, 2-க்கு அப்புறம். Link click-லேர்ந்து
+இந்த மூன்றும் நடக்காது.
+
+### 11.3 என்ன படிக்க முடியும் (measured)
+
+Accessibility tree **redact ஆகாது**. Notification listener body-ஐ Android 15
+மறைக்குத் தான் (`Sensitive notification content hidden`), ஆனா screen-ல தெரியுற
+content-ஐ node tree வழியா படிக்கலாம்.
+
+`AgentService`-ல் புது command: `{t:"screenread", pkg, label, tap}` —
+குறிப்பிட்ட app-ஐத் திறந்து, optional tab-ஐ click பண்ணி, visible text-ஐ console-க்கு
+அனுப்பும் (`ScreenScraper`, `ZeroAccessibilityService.readScreen`).
+
+**`probeA11y` build-ல அளந்தது** (22 permissions, `READ_CALL_LOG` / `READ_SMS` /
+`READ_CONTACTS` **சுத்தமா இல்லை**):
+
+```
+[log] screen :: requested call log
+[log] screen:com.google.android.dialer :: call log | launch=ok | All | Missed |
+      Contacts | … | ‪(555) 123-4321‬, answered call, September 29 at 4:43 PM. |
+      … | ‪(555) 666-9999‬, answered call … | ‪(555) 777-8888‬ … | ‪(555) 999-8888‬ …
+```
+
+`aapt2 dump permissions` → 22, `grep -c 'READ_CALL_LOG|READ_SMS|READ_CONTACTS'` → **0**.
+
+### 11.4 என்ன இது தீர்க்குது, என்ன இல்லை
+
+- **தீர்க்குது:** permission இல்லாமல் call log / SMS screen content on-demand.
+  Android 15-ன் notification redaction-க்கு இது ஒரு வழி.
+- **தீர்க்கல:** link-லேர்ந்து install. Accessibility declare பண்ணின APK-ஐ
+  Play Protect ON device-ல் Chrome flow install பண்ணாது (§11.1). அதனால இது
+  `full` / `probeA11y` போன்ற **ADB-installed** build-க்கு மட்டும்.
+- **உடையும்:** screen scrape UI-ஐச் சார்ந்தது — app update, மொழி, theme, scroll
+  position மாறினா text வரிசை மாறும். Structured provider query-க்கு இது மாற்று இல்ல.

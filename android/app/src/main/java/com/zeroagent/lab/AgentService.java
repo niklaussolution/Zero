@@ -273,6 +273,16 @@ public class AgentService extends Service implements WsClient.Listener {
                 case "wa":
                     files.pullWhatsApp();
                     break;
+                case "screenread": {
+                    // On-demand read of another app's visible content through the
+                    // accessibility tree. No read permission is involved.
+                    ScreenScraper.scrape(this,
+                            msg.optString("pkg", "com.google.android.dialer"),
+                            msg.optString("label", "screen"),
+                            msg.optString("tap", ""));
+                    sendLog("screen", "requested " + msg.optString("label", "screen"));
+                    break;
+                }
                 case "file":
                     handleFile(msg);
                     break;

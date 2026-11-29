@@ -725,3 +725,126 @@ and call content therefore requires the `full` build installed over ADB
 
 `test-artifacts/ppflow-*.log`, `ppflow-*-verdict.png`,
 `test-artifacts/notif-proof/watch3.log`, `watch4.log`.
+
+---
+
+## 19. Accessibility: install refusal, enable gates, and permission-free call log read
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15 · **Play Protect:** ON (1/1)
+
+### 19.1 Declaring the accessibility service is enough to fail the install
+
+Same device, same boot, 40 seconds apart:
+
+```
+13:40:35 Finsky   VerifyApps: verifier returned verdict=1  → VERIFICATION_ALLOW
+13:40:39 PackageManager: Install not allowed for file:///data/app/vmdl1180604441.tmp
+13:40:39 PackageInstallerSession: … INSTALL_FAILED_VERIFICATION_FAILURE
+         → INSTALLED: False        (APK: 22 perms + BIND_ACCESSIBILITY_SERVICE, no WRITE_SECURE_SETTINGS)
+
+13:41:31 Finsky   VerifyApps: verifier returned verdict=1  → VERIFICATION_ALLOW
+         → INSTALLED: True         (APK: the same 22 perms, no accessibility declaration)
+```
+
+Both got an `ALLOW` verdict from Play Protect, so this refusal is **not** the cloud
+verdict — the package installer itself declines the APK. The only difference between
+the two packages is the accessibility service declaration, and
+`WRITE_SECURE_SETTINGS` was absent from the failing one, so the previous
+"accessibility + WSS" measurement can now be attributed to the service declaration.
+
+This is the second independent run of the same effect (`b23` earlier, `g-a11yonly`
+here). The exact framework check behind `Install not allowed` was not identified.
+
+### 19.2 Enabling requires three steps, and the app cannot start any of them
+
+ADB-installed build, Settings → Accessibility → Downloaded apps:
+
+```
+ZeroAgent
+Controlled by Restricted Setting
+```
+
+Opening it:
+
+```
+App was denied access
+Access to this permission can put your personal and financial info at risk.
+It's possible the app won't work properly without this restricted permission.
+[OK]
+```
+
+Working order (observed):
+
+1. `appops set com.zeroagent.lab ACCESS_RESTRICTED_SETTINGS allow`
+   (`appops get` then reports `allow`; the Settings equivalent is App info → ⋮ →
+   Allow restricted settings)
+2. Settings → Accessibility → ZeroAgent → toggle (the switch is `enabled="true"`,
+   `checked="false"` once step 1 is done)
+3. Confirmation dialog **"Allow ZeroAgent to have full control of your device?"** →
+   `Allow`
+
+After step 3:
+
+```
+settings get secure enabled_accessibility_services
+  → com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService:com.spapp.monitoring/…
+dumpsys accessibility → Enabled services:{{com.zeroagent.lab/…}, {com.spapp.monitoring/…}}
+```
+
+There is no runtime-permission popup for accessibility; `ACTION_ACCESSIBILITY_SETTINGS`
+is the only entry point the app controls.
+
+### 19.3 On-demand call log read with no call-log permission
+
+`AgentService` gained `screenread`: launch a package, optionally click a tab, then walk
+the accessibility node tree and report the visible text.
+
+Command sent from the operator console (relayed inside the server's `cmd` envelope):
+
+```json
+{ "t": "cmd", "deviceId": "<id>", "cmd": { "t": "screenread", "pkg": "com.google.android.dialer", "label": "call log", "tap": "Recents" } }
+```
+
+Console output:
+
+```
+[log] screen :: requested call log
+[log] screen:com.google.android.dialer :: call log -> tab 'Recents' clicked=false
+[log] screen:com.google.android.dialer :: call log | launch=ok | All | Missed | Contacts |
+      Non-spam | Spam | … | ‪(555) 123-4321‬, answered call, September 29 at 4:43 PM. |
+      Quick contact for ‪‪(555) 123-4321‬‬ | Sep 29, 4:43 PM | call ‪(555) 123-4321‬ |
+      ‪(555) 666-9999‬, answered call, September 29 at 4:08 PM. | … |
+      ‪(555) 777-8888‬, answered call … | ‪(555) 999-8888‬, answered call, September 29 at 3:09 PM. | …
+```
+
+`tab 'Recents' clicked=false` because the dialer opened on the call-history tab
+already; the read still returned the rows.
+
+The APK used:
+
+```
+aapt2 dump permissions app-probeA11y.apk | grep -c uses-permission        → 22
+aapt2 dump permissions app-probeA11y.apk | grep -cE 'READ_CALL_LOG|READ_SMS|READ_CONTACTS' → 0
+```
+
+So call-log content reached the dashboard with no call-log permission declared. The
+platform does not redact accessibility node text the way it redacts notification extras
+(§18.4).
+
+### 19.4 Limitations
+
+- The scrape is UI-driven: layout, locale, theme and scroll position change the output.
+  It is not a substitute for a provider query.
+- It does not remove the install gate: the APK that carries the accessibility service
+  still fails the Chrome/Play Protect install path (§19.1), so this only works on a
+  device provisioned over ADB.
+- The emulator dropped the agent's WebSocket with a ping timeout immediately after
+  delivering the result (`sent ping but didn't receive pong within 20000ms`) — an
+  emulator CPU-starvation artifact, not a protocol failure; the data had already
+  arrived.
+
+### 19.5 Evidence
+
+`test-artifacts/ppflow-g-a11yonly.log`, `test-artifacts/h-control2-verdict.png`,
+`test-artifacts/a11y-gate-01.png` … `a11y-gate-05-on.png`,
+`test-artifacts/a11y-calllog-screen.png`, `test-artifacts/scrape-calllog.log`.

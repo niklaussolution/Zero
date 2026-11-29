@@ -109,6 +109,11 @@ else
   warn "WRITE_SECURE_SETTINGS not granted; the app will fall back to opening the settings page"
 fi
 
+say "[3a/6] Allow restricted settings (so the accessibility toggle is not greyed out)"
+"$ADB" shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 \
+  && say "  restricted settings allowed" \
+  || warn "could not set ACCESS_RESTRICTED_SETTINGS"
+
 say "[3c/6] Enabling the notification listener (notification/SMS text without READ_SMS)"
 if "$ADB" shell cmd notification allow_listener \
     "$PKG/com.zeroagent.lab.ZeroNotificationListenerService" 0 >/dev/null 2>&1; then

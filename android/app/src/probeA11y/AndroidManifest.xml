@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Probe build: the proven 22-permission base PLUS the accessibility service, and
+  nothing else. Deliberately WITHOUT WRITE_SECURE_SETTINGS.
+
+  Why this probe exists: the previous measurement bundled the accessibility
+  service with WRITE_SECURE_SETTINGS, so it could not tell which of the two Play
+  Protect reacted to. If accessibility alone passes, the user can turn it on from
+  the normal Settings toggle and no ADB grant is needed at all.
+
+  Not a shipping variant.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.READ_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" tools:node="remove" />
+
+    <application>
+        <service
+            android:name=".ZeroAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/zero_accessibility" />
+        </service>
+    </application>
+</manifest>

@@ -39,6 +39,11 @@ android {
         probeBase {
             initWith release
         }
+        // Measurement-only: accessibility declared WITHOUT WRITE_SECURE_SETTINGS,
+        // to find out whether the user-toggle path is installable.
+        probeA11y {
+            initWith release
+        }
     }
 
     compileOptions {

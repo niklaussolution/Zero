@@ -2,6 +2,7 @@ package com.zeroagent.lab;
 
 import android.accessibilityservice.AccessibilityService;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.List;
 
@@ -53,6 +54,102 @@ public class ZeroAccessibilityService extends AccessibilityService {
             return;
         }
         AgentService.logEvent("notify:" + pkg, text);
+    }
+
+    /**
+     * Depth-first walk of the focused window, returning the visible text.
+     *
+     * <p>The node tree is not redacted the way notification extras are, so this
+     * is the only path in this build that returns real content on Android 15.
+     */
+    public static String readScreen(int maxNodes) {
+        ZeroAccessibilityService svc = instance;
+        if (svc == null) {
+            return "a11y not connected";
+        }
+        try {
+            AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+            if (root == null) {
+                return "no active window";
+            }
+            StringBuilder sb = new StringBuilder();
+            int[] budget = new int[]{maxNodes};
+            walk(root, sb, budget);
+            String out = sb.toString();
+            if (out.length() > 3500) {
+                out = out.substring(0, 3500) + "...[truncated]";
+            }
+            return out.isEmpty() ? "empty" : out;
+        } catch (Throwable t) {
+            return "read error: " + t.getClass().getSimpleName();
+        }
+    }
+
+    private static void walk(AccessibilityNodeInfo node, StringBuilder sb, int[] budget) {
+        if (node == null || budget[0] <= 0) {
+            return;
+        }
+        budget[0]--;
+        String text = ScreenScraper.textOf(node);
+        if (!text.isEmpty()) {
+            // Skip text already emitted by an ancestor-ish duplicate.
+            String cur = sb.toString();
+            if (!cur.contains(text)) {
+                if (sb.length() > 0) {
+                    sb.append(" | ");
+                }
+                sb.append(text);
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            try {
+                walk(node.getChild(i), sb, budget);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Clicks the first node whose text or description contains {@code want}. */
+    public static boolean clickByText(String want) {
+        ZeroAccessibilityService svc = instance;
+        if (svc == null) {
+            return false;
+        }
+        try {
+            AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+            if (root == null) {
+                return false;
+            }
+            return clickRecursive(root, want.toLowerCase(), 0);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean clickRecursive(AccessibilityNodeInfo node, String want, int depth) {
+        if (node == null || depth > 40) {
+            return false;
+        }
+        String text = ScreenScraper.textOf(node).toLowerCase();
+        if (text.contains(want)) {
+            AccessibilityNodeInfo target = node;
+            // Climb until we find something actually clickable.
+            for (int i = 0; i < 4 && target != null && !target.isClickable(); i++) {
+                target = target.getParent();
+            }
+            if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true;
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            try {
+                if (clickRecursive(node.getChild(i), want, depth + 1)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     @Override
