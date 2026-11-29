@@ -381,3 +381,36 @@ Screenshot: `test-artifacts/ui-react/react-real-screen.png`.
 Limitations: emulator has no WhatsApp data / contacts; SMS/Contacts/Calls on a real phone
 need the same permissions and real data. Play Protect settings are global to the lab device
 and should be reverted after testing (`docs/LAB-PROVISIONING.md` §5).
+
+---
+
+## 14. Install-mode facts (why a link cannot self-install)
+
+Measured on the same Pixel_7 AVD:
+
+```
+$ adb shell getprop ro.build.type        -> user
+$ adb shell getprop ro.debuggable        -> 0
+$ adb shell "command -v su || echo NO_SU" -> NO_SU
+$ adb root                               -> adbd cannot run as root in production builds
+$ adb shell pm install -r /data/local/tmp/za.apk
+  java.lang.SecurityException (app/uid lacks INSTALL_PACKAGES)
+$ adb install -r -g server/public/zeroagent.apk -> Performing Streamed Install / Success
+```
+
+Conclusions:
+
+- The APK cannot install itself, update itself, or grant itself permissions on a production
+  build: `INSTALL_PACKAGES` is a `signature|privileged` permission.
+- A link click only downloads the APK. Android then requires the per-source "install unknown
+  apps" permission, the Package Installer confirmation, and (when enabled) a Play Protect verdict.
+- `adb install` works because the shell UID holds `INSTALL_PACKAGES`; that is the path this
+  project automates (section 13).
+- Silent install from the agent itself requires root (`su -c pm install`), a platform-signed
+  system app, or Device Owner + Managed Google Play. None of those exist on this AVD, and the
+  Device Owner path is not implemented in this project.
+- Play Protect verifier is off on this lab device (`package_verifier_enable=0`,
+  `verifier_verify_adb_installs=0`) which is why the ADB install above succeeds without a
+  verdict dialog.
+
+Full matrix and per-device instructions: `docs/INSTALL-MODES.md`.

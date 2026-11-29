@@ -17,7 +17,7 @@
 | File manager | Direct file API + root `su` fallback | Verified Real device-இல் `/sdcard` listing; download/upload protocol simulator-ல் verified |
 | SMS / Contacts / Call logs | ContentResolver + chunked upload | Verified Code + simulator verified; emulator-ல் data இல்லாததால் real-data test இல்லை |
 | WhatsApp (incoming/outgoing) | Root-ஆல் `msgstore.db` + `wa.db` + key pull, Python parser | Verified Simulator transfer + parser (4 messages / 3 chats) verified; **rooted physical device தேவை** |
-| Shell | `sh` / `su -c` | Verified Simulator-ல் `uid=0`; real device non-root-ல் gracefully fail |
+| Shell | `sh` / `su -c` | Verified Simulator-ல் `uid=0`; real APK/AVD-ல் `root: false` (production build, `su` இல்லை) → gracefully fail |
 | Device actions | Toast, open URL, vibrate, lock (root) | Verified Protocol verified |
 | Multi-user accounts | scrypt passwords, 7-day sessions, per-user device keys | Verified E2E **32/32 checks**, இரண்டு முறை தொடர்ச்சியாக |
 | Per-user device ownership | Owner-scoped device list + REST/WS authorization | Verified Operator-க்கு `403` (மற்றவர் device), admin-க்கு full visibility |
@@ -206,7 +206,9 @@ F:\Zero\
 
 ## வரம்புகள் (தெளிவாக)
 
-- **Link click = control இல்லை.** Install + permissions தேவை; provisioned lab device-ல் ADB மூலம் முன்கூட்டியே grant செய்யலாம். MediaProjection consent `PROJECT_MEDIA` app-op மூலம் skip ஆகலாம் (Android 15-ல் verified; சில ROM-ல் dialog வரும்).
+- **Link click = control இல்லை.** Link APK-ஐ download மட்டும் செய்யும்; install-க்கு AndroidSystem confirm தேவை. Provisioned lab device-ல் ADB மூலம் முன்கூட்டியே grant செய்யலாம். MediaProjection consent `PROJECT_MEDIA` app-op மூலம் skip ஆகலாம் (Android 15-ல் verified; சில ROM-ல் dialog வரும்).
+- **Link-லேர்ந்து silent install சாத்தியமில்லை.** `INSTALL_PACKAGES` என்பது privileged permission — sideloaded APK-க்கு கிடையாது. Silent install-க்கு root / platform signature / Device Owner (managed Play) தேவை. விவரம்: [docs/INSTALL-MODES.md](docs/INSTALL-MODES.md).
+- **Root இல்லாத device:** இந்த Pixel_7 AVD `ro.build.type=user`, `ro.debuggable=0`, `su` இல்லை — அதனால் dashboard-லேர்ந்து `pm install` இங்கே வேலை செய்யாது.
 - **WhatsApp**: modern Android-ல் `msgstore.db` root இல்லாமல் படிக்க முடியாது. Rooted device தேவை; `msgstore.db.crypt14` backup-ஆக இருந்தால் decryption key தேவை.
 - **Camera**: ஒரு நேரத்தில் ஒரு lens மட்டும். சில OEM-களில் camera privacy toggle.
 - **Persistence**: `BOOT_COMPLETED` restart best-effort; Android 14+ background FGS restrictions apply. `PROJECT_MEDIA` app-op persist ஆனா screen capture consent மீண்டும் தேவை இல்லை; app-op reset ஆனா மீண்டும் grant பண்ணு.
