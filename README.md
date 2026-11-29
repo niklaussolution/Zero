@@ -1,6 +1,6 @@
 # ZeroAgent — Authorized Android Security Lab
 
-ஒரு **consented Android lab agent** + **multi-user operator dashboard**. Android device-இல் APK-ஐ install செய்து, runtime permissions grant செய்து, screen capture-க்கு system consent கொடுத்த பிறகு மட்டுமே இது வேலை செய்யும்.
+ஒரு **consented Android lab agent** + **multi-user operator dashboard**. Android device-இல் APK-ஐ install செய்து permissions grant செய்த பிறகு வேலை செய்யும். Provisioned lab device-ல் `scripts/lab-provision.sh` மூலம் இதை ஒரே command-ல automatic-ஆ செய்யலாம் (Play Protect off, `install -g`, `pm grant`, `PROJECT_MEDIA`).
 
 > முக்கியம்: ஒரு link-ஐ click செய்த மாத்திரத்தில் device control வராது. Android-இன் security model (runtime permissions, MediaProjection consent, foreground service) அதை அனுமதிக்காது. இந்த project-ல் zero-click / one-click exploit எதுவும் இல்லை. இது **உங்கள் சொந்த device** அல்லது **எழுத்துப்பூர்வ அனுமதி பெற்ற device**-இல் மட்டும் பயன்படுத்த வேண்டிய testing tool.
 
@@ -10,9 +10,9 @@
 
 | Capability | Implementation | Status |
 |---|---|---|
-| Live screen stream | MediaProjection + VirtualDisplay + JPEG | Verified Real APK-இல் 1080x2400 capture → 720x1600 JPEG server-ல் சேமிக்கப்பட்டது |
-| Live camera (front/back) | Camera2 + JPEG ImageReader | Partial Code வேலை செய்கிறது; emulator camera mute ஆக இருந்ததால் physical device-ல் மட்டும் முழுமையாக test செய்ய வேண்டும் |
-| Live audio | AudioRecord PCM16 16 kHz → WAV | Verified Real APK 125 KB WAV (~4 s) server-ல் record ஆனது |
+| Live screen stream | MediaProjection + VirtualDisplay + JPEG | Verified Real APK: 1080x2400 capture → 720x1600 JPEG (67 KB). Android 15 + `PROJECT_MEDIA` app-op → consent dialog இல்லாமல் stream |
+| Live camera (front/back) | Camera2 + JPEG ImageReader | Verified Android 15 emulator: back + front 320x240 JPEG; physical phone-ல் இன்னும் test செய்யணும் |
+| Live audio | AudioRecord PCM16 16 kHz → WAV | Verified Real APK: 125 KB WAV (~4 s); React UI-ல் 2 clips |
 | Location | LocationManager GPS/Network | Verified Real APK GPS point: 12.971600, 77.594598, 5 m |
 | File manager | Direct file API + root `su` fallback | Verified Real device-இல் `/sdcard` listing; download/upload protocol simulator-ல் verified |
 | SMS / Contacts / Call logs | ContentResolver + chunked upload | Verified Code + simulator verified; emulator-ல் data இல்லாததால் real-data test இல்லை |
@@ -116,7 +116,7 @@ gradlew.bat assembleDebug
    - `4. Start agent`
 6. Operator login → தன்னுடைய device மட்டும் list-ல் தெரியும். ▲▼-ஆல் order மாற்றலாம். Admin எல்லா device-ஐயும் பார்க்கலாம்.
 
-> Screen capture consent-ஐ device owner தான் ஒவ்வொரு session-க்கும் approve செய்ய வேண்டும். இதை bypass செய்ய முடியாது; அதுதான் Android-இன் பாதுகாப்பு.
+> Screen capture-க்கு Android system consent தேவை. Lab device-ல `appops set com.zeroagent.lab PROJECT_MEDIA allow` கொடுத்தா Android 15-ல் dialog skip ஆகி stream நேரடியா start ஆகும் (verified: 720x1600, 67 KB JPEG). சில OEM ROM-ல் dialog வரலாம் — அப்போ device-ல **Start now** tap பண்ணு. விவரம்: [docs/LAB-PROVISIONING.md](docs/LAB-PROVISIONING.md).
 
 ADB மூலம் நேரடியாக (Play Protect off + permissions + deep link — ஒரே command):
 
@@ -206,10 +206,10 @@ F:\Zero\
 
 ## வரம்புகள் (தெளிவாக)
 
-- **Link click = control இல்லை.** Install + permissions + MediaProjection consent தேவை.
+- **Link click = control இல்லை.** Install + permissions தேவை; provisioned lab device-ல் ADB மூலம் முன்கூட்டியே grant செய்யலாம். MediaProjection consent `PROJECT_MEDIA` app-op மூலம் skip ஆகலாம் (Android 15-ல் verified; சில ROM-ல் dialog வரும்).
 - **WhatsApp**: modern Android-ல் `msgstore.db` root இல்லாமல் படிக்க முடியாது. Rooted device தேவை; `msgstore.db.crypt14` backup-ஆக இருந்தால் decryption key தேவை.
 - **Camera**: ஒரு நேரத்தில் ஒரு lens மட்டும். சில OEM-களில் camera privacy toggle.
-- **Persistence**: `BOOT_COMPLETED` restart best-effort; Android 14+ background FGS restrictions-ஆல் reboot-க்குப் பிறகு screen capture consent மீண்டும் தேவை.
+- **Persistence**: `BOOT_COMPLETED` restart best-effort; Android 14+ background FGS restrictions apply. `PROJECT_MEDIA` app-op persist ஆனா screen capture consent மீண்டும் தேவை இல்லை; app-op reset ஆனா மீண்டும் grant பண்ணு.
 - **SMS/Contacts/Calls**: runtime permissions + OEM restrictions. Android 15-ல் சில device-களில் sideloaded app-களுக்கு கூடுதல் "restricted settings" allow தேவைப்படலாம்.
 - **Audio**: emulator/சில device-களில் mic mute; real device-ல் test செய்யவும்.
 - **Large media frames**: சில proxy/tunnel சேனல்கள் multi-MB WebSocket frame-ஐ drop செய்யலாம். Default JPEG ~100 KB; public deployment-ல் frame rate/quality குறைக்கவும்.

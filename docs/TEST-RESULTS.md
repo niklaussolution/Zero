@@ -282,7 +282,7 @@ node tools\wan_check.js
 ## 12. React operator console (v2)
 
 The dashboard was rebuilt as a Vite + React app (`dashboard/`) and built into
-`server/public/dashboard/` (178.78 kB JS / 8.17 kB CSS). The Node server serves it at `/`;
+`server/public/dashboard/` (178.83 kB JS / 8.17 kB CSS). The Node server serves it at `/`;
 the previous console remains at `/legacy`.
 
 Verified locally (2026-11-29, Chrome via browser automation + protocol simulator):
@@ -291,7 +291,7 @@ Verified locally (2026-11-29, Chrome via browser automation + protocol simulator
 |---|---|
 | `GET /` with session | React `index.html` (487 B), assets under `/dashboard/assets/` |
 | `GET /dashboard` | 200, same SPA entry |
-| JS / CSS assets | 200, `application/javascript` / `text/css`, 178,786 B / 8,174 B |
+| JS / CSS assets | 200, `application/javascript` / `text/css`, 178,831 B / 8,174 B |
 | `GET /legacy` | 200, old 12,957 B console |
 | Login redirect | `/` → `/login`, login sets session, React mounts |
 | Sidebar | 4 existing devices, online dot, ▲▼ order buttons |
@@ -319,18 +319,65 @@ Screenshots: `test-artifacts/ui-react/react-screen.png`, `react-admin.png`.
 
 ---
 
-## 13. Lab provisioning script
+## 13. Lab provisioning + real APK on Android 15
 
 `scripts/lab-provision.sh` (Git Bash) and `scripts/install-apk.bat` (cmd) implement the
 authorized-lab flow: disable Play Protect verification, `adb install -r -g`, explicit
 `pm grant` for camera/mic/location/SMS/contacts/call-log/notifications/storage,
-`appops set MANAGE_EXTERNAL_STORAGE`, battery whitelist, optional `zeroagent://enroll` launch.
+`appops set MANAGE_EXTERNAL_STORAGE` + `PROJECT_MEDIA`, battery whitelist, optional
+`zeroagent://enroll` launch.
 
-- `bash -n scripts/lab-provision.sh` → syntax OK.
-- Runtime install/grant was **not** executed in this session: `adb devices` returned no
-  attached device (emulator was not running). The script auto-detects
-  `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` on Windows.
-- MediaProjection consent on Android 14+ remains a mandatory user tap; `PROJECT_MEDIA`
-  app-op is best-effort only.
+Run on Pixel_7 AVD (Android 15, `sdk_gphone64_x86_64`), 2026-11-29:
 
-Capability matrix and cleanup: `docs/LAB-PROVISIONING.md`.
+```
+[2/6] Installing with -g ... Performed Streamed Install / Success
+[3/6] granted CAMERA, RECORD_AUDIO, FINE/COARSE/BACKGROUND_LOCATION, READ_CONTACTS,
+      READ_SMS, READ_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS, POST_NOTIFICATIONS,
+      READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE   (13/13)
+[4/6] MANAGE_EXTERNAL_STORAGE: allow, PROJECT_MEDIA: allow
+[5/6] battery whitelist: user,com.zeroagent.lab,10209
+Done. permissions granted: 24
+```
+
+Post-checks:
+
+```
+settings get global package_verifier_enable        -> 0
+settings get global verifier_verify_adb_installs   -> 0
+appops get com.zeroagent.lab MANAGE_EXTERNAL_STORAGE -> allow
+appops get com.zeroagent.lab PROJECT_MEDIA           -> allow
+pm list packages | grep zeroagent                    -> package:com.zeroagent.lab
+dumpsys package … CAMERA/RECORD_AUDIO/READ_SMS/READ_CONTACTS/READ_CALL_LOG/
+  ACCESS_BACKGROUND_LOCATION/POST_NOTIFICATIONS      -> granted=true
+```
+
+### Real APK enrollment via deep link
+
+```
+adb shell am force-stop com.zeroagent.lab
+adb shell "am start -a android.intent.action.VIEW \
+  -d 'zeroagent://enroll?server=http%3A%2F%2F10.0.2.2%3A8080&key=<admin-key>' \
+  -p com.zeroagent.lab"
+```
+
+Result: `shared_prefs/zero_agent.xml` saved server/key, `AgentService` foreground,
+device `8637f240-63cf-45ac-8ca2-eb1df2d7791a` → `online: true`, owner `@admin`.
+
+Live React console against that real device:
+
+| Capability | Observed |
+|---|---|
+| Device list | `Google sdk_gphone64_x86_64@admin`, online, Android 35, 100% |
+| Screen | Start → canvas 720x1600, 67 KB JPEG, `server/data/devices/8637…/frames/last.jpg` 71,368 B; pill `screen=true` |
+| MediaProjection | No system dialog; `PROJECT_MEDIA: allow` (app-op) |
+| Camera back | canvas 320x240, 6,400 sampled pixels, `live · back camera` |
+| Camera front | switched lens → `live · front camera`, frames continue |
+| Audio | `started`, then `stopped`; 2 WAV clips listed (`audio-2026-11-29T05-09-59-235Z.wav`, `…05-10-13-127Z.wav`) |
+| Location | point `12.971600, 77.594598, 5 m, gps` |
+| Files | `/sdcard` listing: Alarms, Android, Audiobooks, DCIM, Documents, Download … |
+
+Screenshot: `test-artifacts/ui-react/react-real-screen.png`.
+
+Limitations: emulator has no WhatsApp data / contacts; SMS/Contacts/Calls on a real phone
+need the same permissions and real data. Play Protect settings are global to the lab device
+and should be reverted after testing (`docs/LAB-PROVISIONING.md` §5).

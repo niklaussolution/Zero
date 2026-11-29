@@ -402,6 +402,7 @@ server start ஆகாது (Render disk mount path-ஐ தானாக உர�
 | `502` / முதல் request slow | Free instance cold start | 30–60s காத்திரு; பிறகு reload |
 | APK download `404` | `server/public/zeroagent.apk` commit ஆகல | `git ls-files server/public/zeroagent.apk` → இல்லைனா add + push |
 | Build fail: `npm ci` | `package-lock.json` இல்லை / root dir தப்பு | `server/package-lock.json` commit ஆகியிருக்கணும்; Root Directory = `server` |
+| React page 404 / blank | `server/public/dashboard/` commit ஆகல | `git ls-files server/public/dashboard` → `scripts\build-dashboard.bat` ஓட்டி commit + push |
 | Build warn: "no APK found" | APK commit ஆகல | மேலே பார்த்தது |
 | `users` மறைந்தது | Ephemeral disk | பகுதி 10 (paid disk) |
 | WS connect ஆகல | Corporate proxy / TLS block | Mobile data-ல try; `wss://` தேவை |

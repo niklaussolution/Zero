@@ -58,8 +58,8 @@ export function ScreenPanel({ cmd, bus }) {
           <canvas ref={canvasRef} width={720} height={1280} />
         </div>
         <p className="hint">
-          MediaProjection consent is required once per session on Android 14+. If the stream stays idle, approve the dialog on the
-          device and press Start again.
+          On a lab device provisioned with <code>PROJECT_MEDIA</code>, the system consent dialog is skipped. If your ROM still
+          shows it, approve it once on the device and press Start again.
         </p>
       </Card>
     </div>

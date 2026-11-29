@@ -13,7 +13,7 @@ Android-ல் ஒரு சாதாரண APK-க்கு **சாத்த�
 | APK install | Download → Install tap | ✅ `adb install -g` (unknown-sources bypass) |
 | Runtime permissions (camera/mic/location/SMS/contacts/calls/notifications) | App-ல prompt → user tap | ✅ `-g` + `pm grant` (0 taps) |
 | All-files access (`MANAGE_EXTERNAL_STORAGE`) | Settings-ல manual toggle | ✅ `appops set … allow` |
-| Screen capture (MediaProjection) | Consent dialog | ⚠️ Android 14+ dialog **கட்டாயம்**; `PROJECT_MEDIA` app-op best-effort |
+| Screen capture (MediaProjection) | Consent dialog | ✅ `appops set … PROJECT_MEDIA allow` — Android 15 emulator-ல் dialog இல்லாமல் 720x1600 stream verified; சில OEM ROM-ல் dialog வரலாம் |
 | Silent install from a link | ❌ | ❌ (root/device-owner/system signature இல்லாமல் முடியாது) |
 
 அதனால் flow இப்படி: **dashboard → link → APK download → (provisioned device-ல) install → enroll → permissions
@@ -69,22 +69,30 @@ Script என்ன செய்யுது:
 2. `adb install -r -g` → runtime permissions install-லயே grant
 3. `pm grant` — CAMERA, RECORD_AUDIO, FINE/COARSE/BACKGROUND_LOCATION, READ_CONTACTS, READ_SMS,
    READ_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS, POST_NOTIFICATIONS, storage
-4. `appops set` — `MANAGE_EXTERNAL_STORAGE`, `PROJECT_MEDIA` (best effort), battery whitelist
+4. `appops set` — `MANAGE_EXTERNAL_STORAGE`, `PROJECT_MEDIA`, battery whitelist
 5. `zeroagent://enroll?server=…&key=…` deep link open
 
-## 3. இன்னும் manual-ஆ இருக்கிற ஒரே விஷயம்
+## 3. Screen capture consent (verified on Android 15)
 
-**Screen capture:** Android 14+ ஒவ்வொரு capture session-க்கும் "Start recording or casting?" dialog
-காட்டும். இதை app-ஆலோ ADB-ஆலோ முழுமையா skip பண்ண முடியாது (system-signed app அல்லது root தேவை).
-Device-ல **Start now** tap பண்ணு — அப்புறம் dashboard-ல Start stream.
+`appops set com.zeroagent.lab PROJECT_MEDIA allow` கொடுத்த பிறகு, Android 15 emulator-ல்
+"Start recording or casting?" dialog **வரவில்லை**. Dashboard → Start stream → 720x1600 JPEG frame
+உடனே வந்தது (`server/data/devices/<id>/frames/last.jpg`, 71,368 B).
 
-Rooted test device-ல மட்டும்:
+```bash
+adb shell appops set com.zeroagent.lab PROJECT_MEDIA allow
+# verify
+adb shell appops get com.zeroagent.lab PROJECT_MEDIA   # -> PROJECT_MEDIA: allow
+```
+
+சில OEM ROM / Android version-ல் இது வேலை செய்யாமல் dialog வரலாம். அப்போ device-ல
+**Start now** tap பண்ணு — அது Android-ன் normal behavior. Rooted device-ல்:
 
 ```bash
 adb shell su -c "appops set com.zeroagent.lab PROJECT_MEDIA allow"
 ```
 
-இது சில ROM-ல dialog-ஐ skip பண்ணும்; stock Android 14/15-ல பெரும்பாலும் dialog வரும்.
+> இது device-owner/root இல்லாமல் ஒரு **ADB app-op** மூலம் நடக்கிறது; அதனால் USB provisioning
+> ஓட்டிய lab device-ல் மட்டுமே இது சாத்தியம். Link click மட்டும் இதை செய்யாது.
 
 ## 4. சரிபார்ப்பு
 

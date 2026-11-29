@@ -8,8 +8,9 @@
 #   4. allows all-files access, projection app-op, battery whitelist
 #   5. optionally launches the enrollment deep link
 #
-# It cannot remove Android 14+'s MediaProjection consent dialog, and it does
-# not change anything on a device that is not connected to this computer.
+# PROJECT_MEDIA is granted as an app-op: on Android 15 this removed the
+# MediaProjection dialog in testing, but some ROMs may still prompt. Nothing is
+# changed on a device that is not connected to this computer.
 #
 # Usage:
 #   bash scripts/lab-provision.sh [apk-path]
@@ -103,7 +104,7 @@ done
 
 say "[4/6] Special app-ops"
 "$ADB" shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 && say "  allowed MANAGE_EXTERNAL_STORAGE" || warn "MANAGE_EXTERNAL_STORAGE not set"
-"$ADB" shell appops set "$PKG" PROJECT_MEDIA allow >/dev/null 2>&1 && say "  allowed PROJECT_MEDIA (best effort; Android 14+ may still prompt)" || warn "PROJECT_MEDIA not set"
+"$ADB" shell appops set "$PKG" PROJECT_MEDIA allow >/dev/null 2>&1 && say "  allowed PROJECT_MEDIA (Android 15: dialog skipped in testing)" || warn "PROJECT_MEDIA not set"
 "$ADB" shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1 || true
 
 say "[5/6] Battery / background"
@@ -124,8 +125,8 @@ say ""
 say "Done. Grant summary:"
 "$ADB" shell dumpsys package "$PKG" 2>/dev/null | grep -c "granted=true" | sed 's/^/  permissions granted: /'
 say ""
-say "Remaining manual step: Android 14+ always shows the MediaProjection consent dialog once per"
-say "screen-capture session. Approve it on the device, or use a rooted/system build for silent capture."
+say "Screen capture: PROJECT_MEDIA is allowed above. On Android 15 this skipped the consent dialog"
+say "in testing; if your ROM still shows it, approve it once on the device."
 say ""
 say "Re-enable protection when the lab test is over:"
 say "  adb shell settings put global package_verifier_enable 1"
