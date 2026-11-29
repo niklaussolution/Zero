@@ -195,6 +195,27 @@ function servePublic(res, urlPath) {
   sendFile(res, target);
 }
 
+// React console lives in public/dashboard (built by `npm --prefix dashboard run build`).
+// Unknown sub-paths fall back to index.html so client-side routing keeps working.
+const dashboardDir = path.join(config.publicDir, 'dashboard');
+function serveDashboard(res, urlPath) {
+  const rel = urlPath.replace(/^\/dashboard\/?/, '');
+  const clean = rel.replace(/\.\./g, '').replace(/^\/+/, '');
+  const target = path.join(dashboardDir, clean || 'index.html');
+  if (!target.startsWith(dashboardDir)) {
+    json(res, 403, { error: 'forbidden' });
+    return;
+  }
+  try {
+    if (clean && fs.statSync(target).isFile()) {
+      return sendFile(res, target);
+    }
+  } catch (err) {
+    /* fall through to the SPA entry */
+  }
+  return sendFile(res, path.join(dashboardDir, 'index.html'));
+}
+
 /* --------------------------- device registry --------------------------- */
 
 function session(id) {
@@ -792,10 +813,22 @@ const server = http.createServer(async (req, res) => {
       return res.end(loginHtml());
     }
 
+    if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
+      return serveDashboard(res, pathname);
+    }
+
+    if (pathname === '/legacy') {
+      return sendFile(res, path.join(config.publicDir, 'index.html'));
+    }
+
     if (pathname === '/') {
       if (!ctx) {
         res.writeHead(302, { Location: '/login' });
         return res.end();
+      }
+      const reactIndex = path.join(dashboardDir, 'index.html');
+      if (fs.existsSync(reactIndex)) {
+        return sendFile(res, reactIndex);
       }
       return sendFile(res, path.join(config.publicDir, 'index.html'));
     }

@@ -49,6 +49,7 @@
 - Operator → device commands: JSON (`screen`, `camera`, `audio`, `location`, `dump`, `file`, `wa`, `cmd`, `action`).
 - Server → dashboard: JSON events + binary frames; dashboard select செய்த device-இன் frames மட்டுமே, மற்றும் ownership check.
 - Dashboard login: username + password. Admin புதிய operator account உருவாக்கலாம்; ஒவ்வொரு user-க்கும் தனி enrollment key + device list.
+- **React operator console** (`dashboard/`): Vite + React, build ஆனது `server/public/dashboard/`-ல் serve ஆகுது. Tabs: Screen, Camera, Audio, Location, SMS/Contacts/Calls, Files, WhatsApp, Shell, Actions, Logs, Admin. பழைய console `/legacy`-ல் இன்னும் இருக்கு.
 
 விரிவான protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md)
 
@@ -75,6 +76,15 @@ password   : <random>
 அதை login பக்கத்தில் உள்ளிடவும் (`http://localhost:8080/login`). Password-ஐ உடனே மாற்றவும் (Admin tab → Users → உங்கள் row-ல் `password` button). `server\data\users.json`-ல் password scrypt hash-ஆக மட்டும் சேமிக்கப்படும்.
 
 `server\data\config.json`-ல் உள்ள `adminToken` bootstrap fallback: username `admin` + இந்த token-ஐ password-ஆக உள்ளிடலாம். இதை backup வைத்துக்கொள்ளுங்கள்.
+
+Dashboard-ஐ மாற்றும்போது React build-ஐ மறுபடி ஓட்டுங்கள்:
+
+```bat
+cd F:\Zero
+scripts\build-dashboard.bat
+```
+
+Source: `dashboard/src/` → output `server\public\dashboard\` (இது repo-ல் commit ஆகியிருக்கு; Render அதையே serve பண்ணும்). Dev-க்கு `npm --prefix dashboard run dev` + `server` தனியா ஓட்டலாம்.
 
 ### 2. APK build
 
@@ -108,11 +118,19 @@ gradlew.bat assembleDebug
 
 > Screen capture consent-ஐ device owner தான் ஒவ்வொரு session-க்கும் approve செய்ய வேண்டும். இதை bypass செய்ய முடியாது; அதுதான் Android-இன் பாதுகாப்பு.
 
-ADB மூலம் நேரடியாக:
+ADB மூலம் நேரடியாக (Play Protect off + permissions + deep link — ஒரே command):
+
+```bat
+scripts\install-apk.bat https://zeroagent-lab.onrender.com <user-device-key>
+```
+
+Git Bash-ல்: `bash scripts/lab-provision.sh` (விவரம்: [docs/LAB-PROVISIONING.md](docs/LAB-PROVISIONING.md)).
+
+Manual deep link:
 
 ```bat
 adb shell am start -a android.intent.action.VIEW ^
-  -d "zeroagent://enroll?server=http%3A%2F%2F192.168.31.174%3A8080&key=<user-device-key>" ^
+  -d "zeroagent://enroll?server=https%3A%2F%2Fzeroagent-lab.onrender.com&key=<user-device-key>" ^
   com.zeroagent.lab
 ```
 
@@ -122,9 +140,12 @@ Device மற்றும் dashboard வேறு network-ல் இருந�
 
 **Recommended: Render-ல host பண்ணுவது** (நிலையான URL, tunnel தேவை இல்லை):
 
+Repo ஏற்கனவே `https://github.com/niklaussolution/Zero`-க்கு push ஆகியிருக்கு; live URL:
+`https://zeroagent-lab.onrender.com`. புது clone-க்கு:
+
 ```bash
 git init -b main && git add . && git commit -m "initial"
-git remote add origin https://github.com/<you>/zeroagent-lab.git
+git remote add origin https://github.com/<you>/Zero.git
 git push -u origin main
 # Render → New → Blueprint → repo select → ADMIN_PASSWORD கொடு → Apply
 ```

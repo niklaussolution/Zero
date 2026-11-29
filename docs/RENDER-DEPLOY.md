@@ -55,7 +55,13 @@ Android phone (Jio/Airtel 4G)          Render (Singapore)
 
 ## 3. Step 1 — Repo-வை GitHub-க்கு தயார் பண்ணு
 
-`F:\Zero` இப்போ git repo இல்ல. Git Bash-ல:
+> **தற்போதைய நிலை (verify ஆகியது):** `F:\Zero` git repo ஆகிவிட்டது, remote
+> `https://github.com/niklaussolution/Zero.git` (public), default branch `main`,
+> commit `9b93b38` push ஆகியிருக்கு. GitHub-லேர்ந்து `render.yaml` (1,261 B) + APK
+> (1,416,395 B) `HTTP 200`-ஆ download ஆகுது. அதனால் இந்த section-ஐ மறுபடி ஓட்ட வேண்டாம் —
+> நேரா §4-க்கு போ. இது புது clone / புது repo-க்கு மட்டும்.
+
+Git Bash-ல:
 
 ```bash
 cd /f/Zero
@@ -131,6 +137,10 @@ Render → **New** → **Web Service** → repo select →
 | **Root Directory** | `server` |
 | Runtime | Node |
 | Build Command | `npm ci --omit=dev && node tools/prepare_apk.js` |
+
+> React console build output (`server/public/dashboard/`) repo-ல் commit ஆகியிருக்கு. அதனால் Render-ல
+> தனியா frontend build தேவை இல்லை. React source (`dashboard/src/`) மாற்றினா மட்டும்
+> `scripts\build-dashboard.bat` ஓட்டி, `server/public/dashboard/`-ஐ commit பண்ணுங்கள்.
 | Start Command | `node src/index.js` |
 | Health Check Path | `/health` |
 | Instance Type | Free |
@@ -178,6 +188,17 @@ curl -s -o /dev/null -w "login page: %{http_code}\n" $BASE/
 curl -s -o /dev/null -w "apk: %{http_code} %{size_download} bytes\n" \
   "$BASE/download/apk?key=<ADMIN_DEVICE_KEY>"
 ```
+
+முழு read-only check (login → `/api/me` → `/d/<key>` → APK bytes → dashboard `wss` → logout):
+
+```bash
+cd /f/Zero
+BASE=https://zeroagent-lab.onrender.com ADMIN_PASSWORD='<your-admin-password>' \
+  node test-artifacts/render-verify/live_check.js
+```
+
+Expected: `RESULT: 20/20 checks passed`. இது user-ஓ device-ஓ create பண்ணாது — ஒரு login
+session மட்டும் உருவாக்கி logout-ல அழிக்கும்.
 
 `publicBase` null-ஆ இருந்தா `RENDER_EXTERNAL_URL` detect ஆகவில்லை — `PUBLIC_BASE_URL`-ஐ
 manual-ஆ set பண்ணு.
@@ -385,8 +406,30 @@ server start ஆகாது (Render disk mount path-ஐ தானாக உர�
 | `users` மறைந்தது | Ephemeral disk | பகுதி 10 (paid disk) |
 | WS connect ஆகல | Corporate proxy / TLS block | Mobile data-ல try; `wss://` தேவை |
 | Frame size fail | (Cloudflare tunnel-க்கு மட்டும்) | Render-ல direct WS — இந்த பிரச்சனை இல்லை |
+| Blueprint-ல repo list காலியா / repo காட்டல | Render GitHub App-க்கு அந்த repo access இல்லை | §12.1 பார் |
+| Repo list-ல வேற repos வருது, நம்ம repo மட்டும் இல்ல | App installation "Only select repositories"-ல உள்ளது | §12.1, step 2 |
+| WS reject ஆனா browser-ல `1006` (4001/4003 இல்ல) | Render edge immediate close frame-ஐ drop பண்ணுது; app எல்லா close-லயும் reconnect ஆகும் | வேலைக்கு தடை இல்ல; reason text மட்டும் காணோம் |
 
 Logs: Render dashboard → **Logs** (live). Crash ஆனா deploy log-ல `Error:` தெரியும்.
+
+### 12.1 Blueprint-ல repo காட்டல (repo list empty)
+
+Render GitHub App மூலம் தான் repo-வை படிக்கும். App install ஆகலனா / repo select
+ஆகலனா list காலியா இருக்கும் — GitHub-ல repo இருந்தாலும்.
+
+1. Repo பக்கம் சரியா இருக்கானு முதல்ல உறுதி பண்ணு (இந்த project-க்கு verify ஆகியுள்ளது):
+   public repo, default branch `main`, `render.yaml` repo root-ல.
+   `https://raw.githubusercontent.com/<user>/<repo>/main/render.yaml` → `HTTP 200`
+2. <https://github.com/apps/render> → **Configure** (install ஆகலனா **Install**) →
+   account தேர்வு செய் → **Repository access** → `Only select repositories`-ல
+   இந்த repo-வை சேர் (அல்லது `All repositories`) → **Save**.
+3. Render → **Account Settings** → **GitHub**: connect ஆன account, repo-வின் owner-ஓ
+   அதே account-ஆ இருக்கணும். Email/Google-ல signup பண்ணி இருந்தா GitHub account-ஐ
+   இங்க connect பண்ணு.
+4. Render → **New → Blueprint** page-ஐ refresh (Ctrl+R) / மறுபடி திற → repo வரும்.
+
+இது வேலை ஆகலனா §4 வழி B (Public Git repository) use பண்ணு — GitHub App தேவை இல்லை,
+உடனே deploy ஆகும்; env vars மட்டும் கை-யால set பண்ணணும் (`render.yaml` use ஆகாது).
 
 ---
 

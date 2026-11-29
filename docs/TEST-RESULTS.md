@@ -216,7 +216,39 @@ real-device flow from `docs/RENDER-DEPLOY.md`.
 
 ---
 
-## 10. Reproduce
+## 10. Live Render deployment (`https://zeroagent-lab.onrender.com`)
+
+Deployed by the user from `niklaussolution/Zero` (commit `9b93b38`). Checks without
+credentials (2026-11-28 11:43 UTC):
+
+| Check | Observed |
+|---|---|
+| `GET /health` | 200, `{"ok":true,"devices":0,"online":0,"users":1,"publicBase":"https://zeroagent-lab.onrender.com"}` |
+| Cold-start latency | 0.27 s (instance already warm) |
+| `GET /` | 302 → `/login` |
+| `GET /login` | 200, byte-identical to the local build |
+| `GET /app.js` | 200, 44,190 bytes, byte-identical to `server/public/app.js` |
+| `GET /api/me`, `/api/devices` | 401 `unauthorized` |
+| `POST /api/login` (wrong password) | 401 `invalid username or password` (no 500) |
+| `GET /download/apk` (no key / bad key) | 403 `{"error":"invalid key"}` — route is key-gated by design |
+| `GET /d/<bad key>` | 404 `{"error":"invalid enrollment key"}` |
+| `wss://…/ws?role=dashboard` | HTTP 101 upgrade accepted by the Render edge |
+
+Authenticated checks (login → `/api/me` → `/d/<key>` → APK bytes → dashboard WSS → logout)
+are scripted in `test-artifacts/render-verify/live_check.js`; it scores **20/20 against the
+local server**. It was not run against the live host because the Render-deployed
+`ADMIN_PASSWORD` was not available in this session.
+
+Behaviour difference observed on the Render edge: an immediately-rejected WebSocket
+gets close code **1006** on the live host, while the same request to the local server
+returns **4001/4003** with a reason string. The app treats every close identically
+(`WsClient.onClosed` → `scheduleReconnect`), so reconnection is unaffected; only the
+reason text is lost. Cause is not confirmed (edge may drop a close frame sent in the
+same tick as the 101 response).
+
+---
+
+## 11. Reproduce
 
 ```bat
 cd F:\Zero\server
@@ -244,3 +276,61 @@ set PASSWORD=<admin-password-or-token>
 set DEVICE_ID=sim-tunnel
 node tools\wan_check.js
 ```
+
+---
+
+## 12. React operator console (v2)
+
+The dashboard was rebuilt as a Vite + React app (`dashboard/`) and built into
+`server/public/dashboard/` (178.78 kB JS / 8.17 kB CSS). The Node server serves it at `/`;
+the previous console remains at `/legacy`.
+
+Verified locally (2026-11-29, Chrome via browser automation + protocol simulator):
+
+| Check | Observed |
+|---|---|
+| `GET /` with session | React `index.html` (487 B), assets under `/dashboard/assets/` |
+| `GET /dashboard` | 200, same SPA entry |
+| JS / CSS assets | 200, `application/javascript` / `text/css`, 178,786 B / 8,174 B |
+| `GET /legacy` | 200, old 12,957 B console |
+| Login redirect | `/` → `/login`, login sets session, React mounts |
+| Sidebar | 4 existing devices, online dot, ▲▼ order buttons |
+| Tabs | Screen, Camera, Audio, Location, SMS/Contacts/Calls, Files, WhatsApp, Shell, Actions, Logs, Admin |
+| Screen | Start → canvas 320x568, 6,400 sampled non-zero pixels, hint `live · 5 KB frame` |
+| Camera | Start → canvas 480x360, hint `live · back camera` |
+| Audio | Start → pill `audio` on, `started`; Stop → 1 WAV clip listed |
+| Location | 3 points streamed (12.971069, 77.596867, 20 m, gps) |
+| Data | Contacts dump → 3 rows (Alice Test / Bob Lab / Carol QA) |
+| Files | `/sdcard` → 4 entries (DCIM, Download, demo.bin 195 KB, notes.txt 42 B) |
+| Shell | `id` → `uid=0(root) gid=0(root) context=u:r:su:s0` |
+| Admin | 2 operators, 5 devices, 1 online; create `reactdemo` via UI, then delete via UI |
+| Add device | Link `http://localhost:8080/d/<key>`, key, APK link, WhatsApp/SMS share links |
+
+Link → user binding (fresh operator `linkdemo`, key `59d3…a177`, simulator `sim-linkdemo`):
+
+- `GET /api/me` (linkdemo) → enrollment `/d/59d3…a177`, `publicBase http://localhost:8080`
+- `GET /api/devices` (linkdemo) → only `sim-linkdemo`, `owner linkdemo`
+- `GET /api/devices` (admin) → `sim-linkdemo` with `ownerId u_d89f…`, `owner linkdemo`
+- `GET /api/devices` (alice) → alice devices only; `sim-linkdemo` absent (isolation)
+- `GET /d/59d3…a177` → 200, `zeroagent://enroll?server=http%3A%2F%2Flocalhost%3A8080&key=59d3…a177`
+
+Test data (user `linkdemo`, device `sim-linkdemo`, user `reactdemo`) was removed after the run.
+Screenshots: `test-artifacts/ui-react/react-screen.png`, `react-admin.png`.
+
+---
+
+## 13. Lab provisioning script
+
+`scripts/lab-provision.sh` (Git Bash) and `scripts/install-apk.bat` (cmd) implement the
+authorized-lab flow: disable Play Protect verification, `adb install -r -g`, explicit
+`pm grant` for camera/mic/location/SMS/contacts/call-log/notifications/storage,
+`appops set MANAGE_EXTERNAL_STORAGE`, battery whitelist, optional `zeroagent://enroll` launch.
+
+- `bash -n scripts/lab-provision.sh` → syntax OK.
+- Runtime install/grant was **not** executed in this session: `adb devices` returned no
+  attached device (emulator was not running). The script auto-detects
+  `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` on Windows.
+- MediaProjection consent on Android 14+ remains a mandatory user tap; `PROJECT_MEDIA`
+  app-op is best-effort only.
+
+Capability matrix and cleanup: `docs/LAB-PROVISIONING.md`.

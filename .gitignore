@@ -9,6 +9,9 @@ server/node_modules/
 server/data/
 server/server.log
 
+# React dashboard dependencies (the built output in server/public/dashboard IS committed)
+dashboard/node_modules/
+
 # The bundled APK IS committed on purpose: PaaS hosts (Render) deploy only
 # the repository, so the live server needs public/zeroagent.apk to serve it.
 !server/public/zeroagent.apk
@@ -18,6 +21,9 @@ server/server.log
 /tools/
 /build.log
 server/tools/fixtures/ui.xml
+
+# Internal agent/tool records (never publish transcripts or tokens)
+.hackerai/
 
 # OS/editor
 .DS_Store
