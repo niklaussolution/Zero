@@ -24,7 +24,19 @@ android {
         }
         // Same code as release, but src/light/AndroidManifest.xml removes the
         // personal-data permissions that Play Protect flags as "sensitive data".
+        // This is the build that installs from a link with Play Protect on.
         light {
+            initWith release
+        }
+        // Everything (27 permissions + notification listener + accessibility +
+        // WRITE_SECURE_SETTINGS). Play Protect blocks this at install time, so it
+        // is installed over ADB, where the interactive verdict does not apply.
+        full {
+            initWith release
+        }
+        // Control build used to verify that a passing verdict is still
+        // achievable; it is exactly `light`. Not shipped.
+        probeBase {
             initWith release
         }
     }

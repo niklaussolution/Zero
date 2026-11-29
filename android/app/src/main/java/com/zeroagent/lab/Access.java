@@ -87,7 +87,22 @@ public final class Access {
         }
     }
 
+    /** True when this APK actually declares the accessibility service. */
+    public static boolean declared(Context c) {
+        try {
+            android.content.pm.ServiceInfo si = c.getPackageManager().getServiceInfo(
+                    new android.content.ComponentName(c.getPackageName(),
+                            ZeroAccessibilityService.class.getName()), 0);
+            return si != null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static String state(Context c) {
+        if (!declared(c)) {
+            return "not in this build (use the full build for accessibility)";
+        }
         if (isEnabled(c)) {
             return "on";
         }

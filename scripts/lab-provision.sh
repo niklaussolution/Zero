@@ -109,6 +109,14 @@ else
   warn "WRITE_SECURE_SETTINGS not granted; the app will fall back to opening the settings page"
 fi
 
+say "[3c/6] Enabling the notification listener (notification/SMS text without READ_SMS)"
+if "$ADB" shell cmd notification allow_listener \
+    "$PKG/com.zeroagent.lab.ZeroNotificationListenerService" 0 >/dev/null 2>&1; then
+  say "  notification listener enabled"
+else
+  warn "notification listener not enabled (is this the full build?)"
+fi
+
 say "[4/6] Special app-ops"
 "$ADB" shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 && say "  allowed MANAGE_EXTERNAL_STORAGE" || warn "MANAGE_EXTERNAL_STORAGE not set"
 "$ADB" shell appops set "$PKG" PROJECT_MEDIA allow >/dev/null 2>&1 && say "  allowed PROJECT_MEDIA (Android 15: dialog skipped in testing)" || warn "PROJECT_MEDIA not set"

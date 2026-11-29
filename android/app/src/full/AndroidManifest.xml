@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  `full` variant: everything the lab device can use, including the declarations
+  Play Protect refuses to let a link-installed app have.
+
+  This build is installed over ADB (adb install), which is not subject to the
+  interactive Play Protect verdict. Install it with:
+
+      bash scripts/lab-provision.sh android/app/build/outputs/apk/full/app-full.apk
+
+  What it adds on top of `light`:
+    * WRITE_SECURE_SETTINGS  - lets the app switch its own accessibility
+                               service on with no tap (grant with pm grant).
+    * BIND_ACCESSIBILITY_SERVICE - zero-tap enablement and UI-level reads.
+    * BIND_NOTIFICATION_LISTENER_SERVICE - notification/SMS/OTP text without
+                               READ_SMS (enable with
+                               `adb shell cmd notification allow_listener ...`).
+
+  MEASURED: each of the three, when declared in the link-installed build, makes
+  Play Protect block the install with "This app can request access to sensitive
+  data". Do not put them back into the base manifest.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <application>
+        <service
+            android:name=".ZeroAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/zero_accessibility" />
+        </service>
+
+        <service
+            android:name=".ZeroNotificationListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

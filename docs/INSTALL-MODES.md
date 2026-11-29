@@ -328,3 +328,59 @@ Android. Without the ADB grant the app can only open
 `Settings.ACTION_ACCESSIBILITY_SETTINGS`, and from Android 13 a sideloaded app
 also sits behind "Allow restricted settings". The ADB grant collapses all of
 that into one command; it does not disappear.
+
+---
+
+## 10. எந்த declaration Play Protect-ஐ trigger பண்ணுது (measured, Android 15)
+
+Play Protect-ன் "App blocked to protect your device — This app can request access
+to sensitive data" verdict **permission set-ஓட மட்டும்** சம்பந்தப்பட்டது இல்ல.
+Service declaration-களும் அதே verdict-ஐ trigger பண்ணும். நான்கு build-களை
+ஒரே சாதனத்தில், ஒரே release key-உடன், உண்மையான installer UI வழியா அளந்தோம்:
+
+| Build | அது சேர்த்தது | திரையில் வந்தது | முடிவு |
+|---|---|---|---|
+| `release` (27 perms) | SMS/CallLog/Contacts | "App blocked to protect your device" | `INSTALL_FAILED_VERIFICATION_FAILURE` |
+| light + listener (23) | `BIND_NOTIFICATION_LISTENER_SERVICE` | "App blocked …" | FAILED |
+| light + a11y (23) | `BIND_ACCESSIBILITY_SERVICE` + `WRITE_SECURE_SETTINGS` | "App blocked …" | FAILED |
+| **`light` (22)** | எதுவும் இல்லை | **"You can continue to install it"** | **installed** |
+
+Control build (22 perms, listener இல்லை) தனியா ஓட்டி பார்த்து "You can
+continue to install it" வந்ததை உறுதி பண்ணினோம் — அதனால மேலே உள்ள வேறுபாடு
+**சம்பந்தப்பட்ட declaration-ஐ** சேர்த்ததால வந்தது, package மேல ஏற்கனவே ஒரு
+flag இருந்ததால இல்ல.
+
+### 10.1 அதனால என்ன மாறுது
+
+- **`light`** — link வழியா install ஆகிற build. 22 permissions. Screen, camera,
+  mic, location, files, shell, actions. **SMS / contacts / call log / notifications
+  இல்லை.**
+- **`full`** — 28 permissions + notification listener + accessibility +
+  `WRITE_SECURE_SETTINGS`. ADB வழியா மட்டும் (`adb install`). Play Protect ON-ஆ
+  இருந்தாலும் `Success` (measured).
+
+```bat
+scripts\build-release.bat      :: light  -> server\public\zeroagent.apk (link build)
+scripts\build-full.bat         :: full   -> apk\full\app-full.apk (adb build)
+```
+
+### 10.2 "On demand" SMS / call — நேர்மையான பதில்
+
+Permission இல்லாமல் SMS/call content எடுக்க இரண்டு வழிகள் மட்டுமே உண்டு, இரண்டும்
+**service declaration** தேவைப்படுத்துது:
+
+1. **Notification listener** — `BIND_NOTIFICATION_LISTENER_SERVICE`.
+   `adb shell cmd notification allow_listener <pkg>/<svc> 0`-ஆ on பண்ணலாம்
+   (user toggle இல்லாமல்). ஆனா Android 15-ல Messages notification body
+   **redact** ஆகுது:
+   `[log] notify:com.google.android.apps.messaging :: Sensitive notification content hidden`
+   — OTP-க்கும் சாதாரண SMS-க்கும் இதே.
+2. **Accessibility service** — `BIND_ACCESSIBILITY_SERVICE`. இது முழு text-ஐ
+   தரும் (சோதனையில் `555-8888: Third test OTP 903551` வந்தது). ஆனா இது
+   Play Protect-ஆல் install நேரத்தில் block ஆகுது, மற்றும் சில சாதனங்களில்
+   device-admin policy-ஆல் enable ஆகாமலும் போகலாம்:
+   `AccessibilityManagerService: Skipping enabling service disallowed by device admin policy`
+
+எனவே: **Play Protect ON-ல இருக்கிற, link-லேர்ந்து install ஆகிற build-ல
+on-demand SMS/call கிடையாது.** அந்த capability வேண்டும்na `full` build-ஐ ADB-ல
+install பண்ணணும் — Play Protect அந்த install path-ஐ தடுக்காது.

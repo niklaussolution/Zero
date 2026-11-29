@@ -645,3 +645,83 @@ install confirms it.
 
 `test-artifacts/a11y-01-off-no-grant.png`, `a11y-02-on-no-tap.png`,
 `test-artifacts/a11y-proof/watch3.log`.
+
+---
+
+## 18. Play Protect triggers on service declarations, not only on permissions
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15 · **Play Protect:** ON
+(`package_verifier_enable=1`, `verifier_verify_adb_installs=1`) · same release key,
+`versionCode=2` for every build below.
+
+### 18.1 Method
+
+`adb install` is forced to `VERIFICATION_ALLOW`, so it cannot reproduce the
+verdict; every result below comes from the real installer UI
+(Files → PackageInstaller → Play Protect), driven by `test-artifacts/ppflow.py`.
+Stale APKs in `/sdcard/Download` were deleted before each run — an earlier run
+tapped a leftover `zeroagent (1).apk` and silently measured the wrong build.
+
+### 18.2 Results
+
+| APK | Declarations | On-screen text | Install |
+|---|---|---|---|
+| 27 permissions | SMS/CallLog/Contacts | "App blocked to protect your device … can request access to sensitive data" | `INSTALL_FAILED_VERIFICATION_FAILURE` |
+| 22 perms + notification listener | `BIND_NOTIFICATION_LISTENER_SERVICE` | same block | FAILED |
+| 22 perms + accessibility + WSS | `BIND_ACCESSIBILITY_SERVICE`, `WRITE_SECURE_SETTINGS` | same block | FAILED |
+| 22 perms, control (no listener) | — | "You can continue to install it" | would install |
+| **22 perms, shipped `light`** | — | no Play Protect step at all | **installed** (`firstInstallTime=2026-11-29 13:20:04`, `pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`) |
+
+The control run is what makes the attribution valid: a passing verdict was still
+achievable on the same device, so the failures are caused by the declaration
+under test and not by the package having been flagged earlier.
+
+### 18.3 `full` build over ADB
+
+```
+adb install -r app-full.apk   →  Performing Streamed Install / Success
+```
+
+with Play Protect ON (1/1). 28 declared permissions including SMS/CallLog/
+Contacts, plus the listener, accessibility service and `WRITE_SECURE_SETTINGS`.
+
+### 18.4 Notification listener at runtime (Android 15)
+
+Enabling works without the user:
+
+```
+adb shell cmd notification allow_listener com.zeroagent.lab/com.zeroagent.lab.ZeroNotificationListenerService 0
+settings get secure enabled_notification_listeners → …:com.zeroagent.lab/…
+dumpsys activity services → ServiceRecord{636bd3 u0 com.zeroagent.lab/.ZeroNotificationListenerService}
+                           + ConnectionRecord{d26e1c2 u0 CR FGS …}
+```
+
+But the body is redacted by the platform for both an OTP and a plain message:
+
+```
+[log] notify:com.google.android.apps.messaging :: Sensitive notification content hidden
+```
+
+So on Android 15 a notification listener gives awareness, not content. The
+accessibility path did return the full body in an earlier run
+(`555-8888: Third test OTP 903551`), but on this AVD it is now refused:
+
+```
+D AccessibilityManagerService: Skipping enabling service disallowed by device admin policy:
+  ComponentInfo{com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService}
+```
+
+That is a device policy belonging to another app installed on this image
+(`com.spapp.monitoring` holds a device-admin role), not a defect in this build.
+
+### 18.5 Consequence
+
+The link-installable build cannot carry a listener or an accessibility service,
+because either declaration makes Play Protect block the install. On-demand SMS
+and call content therefore requires the `full` build installed over ADB
+(`scripts/lab-provision.sh`), where the interactive verdict is not applied.
+
+### 18.6 Evidence
+
+`test-artifacts/ppflow-*.log`, `ppflow-*-verdict.png`,
+`test-artifacts/notif-proof/watch3.log`, `watch4.log`.

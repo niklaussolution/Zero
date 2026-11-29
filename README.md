@@ -113,6 +113,23 @@ Script தானாக `server\public\zeroagent.apk`-க்கு copy பண்
 னா `gradlew assembleRelease` → `apk\release\app-release.apk` (Play Protect block ஆகும்).
 விவரம்: `docs/INSTALL-MODES.md` §8.
 
+Full build (SMS/contacts/call log + notification listener + accessibility — **ADB வழி மட்டும்**):
+
+```bat
+cd F:\Zero
+scripts\build-full.bat
+```
+
+Output: `android\app\build\outputs\apk\full\app-full.apk` (28 permissions). இதை link-லேர்ந்து install பண்ண முடியாது — Play Protect block பண்ணும். ADB-ல:
+
+```bat
+scripts\build-full.bat
+adb install -r android\app\build\outputs\apk\full\app-full.apk
+adb shell cmd notification allow_listener com.zeroagent.lab/com.zeroagent.lab.ZeroNotificationListenerService 0
+```
+
+அல்லது `bash scripts/lab-provision.sh` (permissions + listener + app-ops எல்லாத்தையும் சேர்த்து செய்யும்).
+
 மேனுவல் build:
 
 ```bat
@@ -128,7 +145,7 @@ gradlew.bat assembleDebug
 3. Device browser-ல் அந்த link திறக்கவும் → APK download + `zeroagent://enroll?...` deep link.
 4. APK install செய்து deep link tap செய்யவும் (அல்லது ADB, கீழே).
 5. App-ல்:
-   - `1. Grant runtime permissions` → camera, mic, location, SMS, contacts, call logs
+   - `1. Grant runtime permissions` → camera, mic, location, notifications (link build-ல இவ்வளவு தான்; SMS/contacts/call logs `full` build-ல மட்டும்)
    - `2. Grant all-files access` → Settings-ல் allow
    - `3. Enable screen capture` → Android-இன் **Share or record an app** dialog-ஐ approve செய்யவும்
    - `4. Start agent`
@@ -226,10 +243,10 @@ F:\Zero\
 
 - **Link click = control இல்லை.** Link APK-ஐ download மட்டும் செய்யும்; install-க்கு AndroidSystem confirm தேவை. Provisioned lab device-ல் ADB மூலம் முன்கூட்டியே grant செய்யலாம். MediaProjection consent `PROJECT_MEDIA` app-op மூலம் skip ஆகலாம் (Android 15-ல் verified; சில ROM-ல் dialog வரும்).
 - **Link-லேர்ந்து silent install சாத்தியமில்லை.** `INSTALL_PACKAGES` என்பது privileged permission — sideloaded APK-க்கு கிடையாது. Silent install-க்கு root / platform signature / Device Owner (managed Play) தேவை. விவரம்: [docs/INSTALL-MODES.md](docs/INSTALL-MODES.md).
-- **Play Protect block permission-ஆல் வருது, build-ஆல் இல்ல.** Release-signed (non-debuggable) APK-ஐ "This app can request access to sensitive data" என்று block பண்ணுது. **அளந்த முடிவு:** trigger = personal-data permission group (`READ_SMS`, `READ_CALL_LOG`, `READ_CONTACTS`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`). அந்த 5-ஐ மட்டும் நீக்கினா Play Protect **"This app looks safe"** சொல்லி install ஆக அனுமதிக்குது (`light` build — verified). Camera/mic/location/`MANAGE_EXTERNAL_STORAGE` இருந்தும் block வரல. Obfuscation-ஆலும் இதை நீக்க முடியாது — permission set மட்டுமே காரணம். `adb install` (Play Protect ON-ஆ இருந்தாலும்) எப்போதுமே வேலை செய்கிறது. அளவீடு: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) §15, §16.
+- **Play Protect block declaration set-ஆல் வருது, build-ஆல் இல்ல.** Block பண்றது: personal-data permissions (`READ_SMS`, `READ_CALL_LOG`, `READ_CONTACTS`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`) **அல்லது** `BIND_NOTIFICATION_LISTENER_SERVICE` **அல்லது** `BIND_ACCESSIBILITY_SERVICE` + `WRITE_SECURE_SETTINGS`. இவை எதுவும் இல்லாத 22-permission build **Play Protect ON-ல install ஆகுது** (verified: `firstInstallTime` உடன் `pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]`). Camera/mic/location/`MANAGE_EXTERNAL_STORAGE`/`QUERY_ALL_PACKAGES` இருந்தும் block வரல. Obfuscation-ஆலும் இதை நீக்க முடியாது — declarations மட்டுமே காரணம். `adb install` (Play Protect ON-ஆ இருந்தாலும்) எப்போதுமே வேலை செய்கிறது; `full` build அதனால தான் ADB-ல install பண்ணணும். அளவீடு: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) §16, §18.
 
-- **Accessibility zero-tap ஆக on ஆகுது.** `WRITE_SECURE_SETTINGS`-ஐ ADB-ல ஒரு முறை grant பண்ணினா, app தானாகவே அதன் accessibility service-ஐ enable பண்ணிக்கும் — dialog இல்ல, tap இல்ல (launch-லயும், boot-லயும்). அதனால SMS/OTP content notification வழியா console-க்கு வரும், `READ_SMS` **இல்லாமலே**. Negative/positive அளவீடு: §17.
-- **நீக்கின permission-ஐ திரும்ப சேர்த்தா Play Protect மறுபடி block பண்ணும்.** Manifest-ல declare பண்ணின permission-ஐ verdict-லேர்ந்து மறைக்க முடியாது — verdict declared set-லேர்ந்து கணக்கிடப்படுது. அதனால அந்த data-வுக்கு accessibility/notification பாதை தான் வழி.
+- **`light` (link build) vs `full` (ADB build).** `light` = 22 permissions, link-லேர்ந்து install ஆகும், ஆனா SMS/contacts/call log/notifications கிடையாது. `full` = 28 permissions + notification listener + accessibility; `adb install` மட்டும் (`scripts\build-full.bat`, `scripts\lab-provision.sh`).
+- **On-demand SMS/call-க்கு permission இல்லாத வழி இரண்டே: notification listener அல்லது accessibility.** இரண்டுமே Play Protect-ஆல் link-install நேரத்தில் block ஆகும். மேலும் Android 15-ல listener-க்கு body **redact** ஆகுது (`Sensitive notification content hidden` — OTP-க்கும் சாதாரண SMS-க்கும்). Accessibility முழு text தரும், ஆனா சில சாதனங்களில் device-admin policy அதை enable ஆகாமல் தடுக்கலாம் (`Skipping enabling service disallowed by device admin policy`). அளவீடு: §17, §18.
 - **Root இல்லாத device:** இந்த Pixel_7 AVD `ro.build.type=user`, `ro.debuggable=0`, `su` இல்லை — அதனால் dashboard-லேர்ந்து `pm install` இங்கே வேலை செய்யாது.
 - **WhatsApp**: modern Android-ல் `msgstore.db` root இல்லாமல் படிக்க முடியாது. Rooted device தேவை; `msgstore.db.crypt14` backup-ஆக இருந்தால் decryption key தேவை.
 - **Camera**: ஒரு நேரத்தில் ஒரு lens மட்டும். சில OEM-களில் camera privacy toggle.
