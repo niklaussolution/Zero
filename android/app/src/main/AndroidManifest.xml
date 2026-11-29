@@ -20,8 +20,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Tapjacking measurement: full-screen window drawn over Settings. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- SYSTEM_ALERT_WINDOW is deliberately absent: it exists only for the
+         tapjacking measurement, which lives in the probeOverlay variant. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -99,12 +99,6 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection|camera|microphone|location|dataSync"
             android:stopWithTask="false" />
-
-        <!-- exported only so the tapjacking test can start it from adb shell -->
-        <service
-            android:name=".OverlayService"
-            android:exported="true"
-            android:stopWithTask="true" />
 
         <!--
           Neither the notification listener nor the accessibility service is

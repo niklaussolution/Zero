@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Measurement-only build: adds the full-screen overlay used to test whether a tap
+  can be hijacked through it ("tapjacking"). See test-artifacts/tapjack_test.py.
+
+  Measured result: WindowManager clamps any FLAG_NOT_TOUCHABLE system-alert window
+  to alpha 0.80 so it cannot be invisible, and the touch still reaches the target
+  with FLAG_WINDOW_IS_OBSCURED set. Kept out of the shipping manifest because the
+  product has no use for SYSTEM_ALERT_WINDOW.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application>
+        <!-- exported only so the test can start it from adb shell -->
+        <service
+            android:name=".OverlayService"
+            android:exported="true"
+            android:stopWithTask="true" />
+    </application>
+</manifest>
