@@ -228,6 +228,8 @@ F:\Zero\
 - [docs/REAL-DEVICE-TEST.md](docs/REAL-DEVICE-TEST.md) — real phone-ல் step-by-step test plan (permissions, capabilities, WAN, multi-user, troubleshooting)
 - [docs/RENDER-DEPLOY.md](docs/RENDER-DEPLOY.md) — Render-ல host பண்ணி live URL-ஐ app/dashboard-ல integrate பண்றது (free-tier caveats, disk, troubleshooting)
 - [docs/LEGAL-AND-SAFETY.md](docs/LEGAL-AND-SAFETY.md) — consent, India IT Act / DPDP, data handling
+- [docs/INSTALL-MODES.md](docs/INSTALL-MODES.md) — link click, Play Protect, silent install: என்ன சாத்தியம், என்ன இல்லை
+- [docs/DETECTION-AND-EVASION.md](docs/DETECTION-AND-EVASION.md) — இந்த APK-ஐ scanner எப்படி flag பண்ணுது, evasion technique classes, ஏன் manifest-ஐ மறைக்க முடியாது
 
 ## அனுமதி
 
