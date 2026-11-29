@@ -848,3 +848,117 @@ platform does not redact accessibility node text the way it redacts notification
 `test-artifacts/ppflow-g-a11yonly.log`, `test-artifacts/h-control2-verdict.png`,
 `test-artifacts/a11y-gate-01.png` … `a11y-gate-05-on.png`,
 `test-artifacts/a11y-calllog-screen.png`, `test-artifacts/scrape-calllog.log`.
+
+---
+
+## 20. No ADB, no root, Play Protect ON — the reachable capability set
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15 · **Play Protect:** ON (1/1)
+**Constraint under test:** no `pm grant`, no `appops set` for permissions, no root,
+no disabling Play Protect. Only: install, open once, tap the Android dialogs.
+
+### 20.1 Play Protect accepts the build with media permissions
+
+Adding `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` to the 22-permission
+build (→ 25 declared):
+
+```
+tap 'Scan app'  ->  verdict: SAFE ("You can continue to install it")
+Finsky: Enforced verdict for com.zeroagent.lab: VERIFICATION_ALLOW
+INSTALLED: True
+```
+
+Those three are outside the personal-data group, so the verdict is unchanged.
+
+### 20.2 The onboarding chain fires on first open
+
+`MainActivity.maybeOnboard()` runs when `Config.onboarded` is false and a server is set,
+and requests every runtime permission the build declares in one batch; the callback then
+opens `ConsentActivity`, whose result auto-starts `AgentService`.
+
+Observed sequence with no navigation inside the app (only the system buttons):
+
+```
+Allow ZeroAgent to take pictures and record video?  -> While using the app
+Allow ZeroAgent to access this device's location?   -> While using the app
+Allow ZeroAgent to record audio?                    -> While using the app
+Allow ZeroAgent to send you notifications?          -> Allow
+Allow ZeroAgent to access music and audio?          -> Allow
+Allow ZeroAgent to access photos and videos?        -> Allow all
+-> com.android.systemui: "Share or record an app" (screen-capture picker)
+```
+
+Resulting grant flags — all `USER_SET`, i.e. granted by the user's tap, never by ADB:
+
+```
+android.permission.CAMERA: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|... ]
+android.permission.RECORD_AUDIO: granted=true, flags=[ USER_SET|... ]
+android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET|... ]
+android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|... ]
+android.permission.READ_MEDIA_IMAGES: granted=true, flags=[ USER_SET|... ]
+android.permission.READ_MEDIA_VIDEO: granted=true, flags=[ USER_SET|... ]
+android.permission.READ_MEDIA_AUDIO: granted=true, flags=[ USER_SET|... ]
+
+GET /health -> {"ok":true,"devices":1,"online":1}
+```
+
+The device is online on the operator dashboard having received **zero** ADB grants.
+
+### 20.3 File manager without "all files access"
+
+`appops get com.zeroagent.lab MANAGE_EXTERNAL_STORAGE` → `No operations. Default mode: default`
+(never granted). The new `MediaBrowser` path still works:
+
+```
+[file] list path=mediastore:/images source=mediastore n=25 err=-
+   - final_screen.png 1384792 images
+   - screen.png 191975 images
+   - toggle1.png 47231 images
+   ...
+```
+
+25 items returned through MediaStore. Photos, video, audio and Downloads are visible;
+app-private storage is not, which is the correct scoped-storage boundary.
+
+### 20.4 Camera opens on the dialog-granted permission
+
+```
+I CameraService: CameraService::connect call (PID 5098 "com.zeroagent.lab", camera ID 10) and Camera API version 2
+I Camera2ClientBase: Camera 10: Opened. Client: com.zeroagent.lab (PID 5098, UID 10211)
+```
+
+### 20.5 What this configuration cannot reach
+
+| Capability | Status | Reason |
+|---|---|---|
+| Screen stream | needs one tap | Android 15 "Share or record an app" picker is systemui UI; the app cannot dismiss or auto-select it |
+| Camera / audio / location | works | dialog-granted runtime permissions |
+| File manager | works (MediaStore) | dialog-granted media permissions |
+| Saved contacts | **not reachable** | `READ_CONTACTS` in the manifest restores the blocked 27-permission set (§16.2, §18.2) |
+| Call logs | **not reachable** | same for `READ_CALL_LOG` |
+| SMS | **not reachable** | same for `READ_SMS` |
+| WhatsApp messages | **not reachable** | needs root for `msgstore.db`; the accessibility route is refused at install (§19.1) |
+
+### 20.6 The permission dialogs cannot be hidden
+
+An app cannot grant itself a runtime permission. `grantRuntimePermission` is reachable
+only from the shell/root UID; the UI that shows the dialogs is `PermissionController`,
+outside the app's process. Suppressing the dialogs is not a configuration change, it is
+defeating the platform's permission boundary. What is achievable — and what was
+implemented here — is reducing the interaction to one launcher tap followed by a
+straight-line sequence of system buttons.
+
+### 20.7 Evidence
+
+`test-artifacts/ppflow-j-media.log`, `test-artifacts/onboard-01-prompts.png`,
+`onboard-02-after-chain.png`, `onboard-03-chain-done.png`, `onboard-04-picker.png`,
+`test-artifacts/capability.js`.
+
+### 20.8 Limitations
+
+- The emulator was CPU-starved throughout and dropped the dashboard WebSocket on ping
+  timeout twice (`sent ping but didn't receive pong within 20000ms`); live JPEG frame
+  counts for camera/audio were therefore not captured in this pass. Camera activity is
+  evidenced from the device camera service log, not from received frames.
+- The screen-capture picker on Android 15 offers per-app sharing first; selecting
+  "Entire screen" was not completed here.
