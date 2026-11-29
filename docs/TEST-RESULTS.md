@@ -417,3 +417,85 @@ Conclusions:
   verdict dialog.
 
 Full matrix and per-device instructions: `docs/INSTALL-MODES.md`.
+
+---
+
+## 15. Release-signed build vs Play Protect (measured end to end)
+
+Goal tested: does a non-debuggable, release-signed APK install without the
+"unknown app / Play Protect" prompt a debug build gets?
+
+### Build
+
+```
+keytool -genkeypair -keystore android/zeroagent-release.jks -alias zeroagent \
+  -keyalg RSA -keysize 4096 -validity 10950
+apksigner verify --print-certs app-release.apk
+  Signer #1 certificate DN: CN=ZeroAgent Lab, OU=Security Lab, O=ZeroAgent, ...
+  Signer #1 certificate SHA-256 digest: 4f256cb76444df1b202152fc81bcab5829cd5eff3cd1ff02c5481234f69ac25f
+  Verified using v2 scheme: true
+```
+
+`app-release.apk` = 1,049,878 B, versionCode 2, versionName 1.1, **no `debuggable`
+attribute**, installed `pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]` (debug build had
+`DEBUGGABLE`). Served APK replaced: `server/public/zeroagent.apk` SHA-256
+`2f0b742fc595fd5d615c8cae5bd6a3b6afdf2a31fe0d34f7238432f00afdb5df`.
+
+### What the user actually sees (Play Protect fully enabled)
+
+`package_verifier_enable=1`, `verifier_verify_adb_installs=1`, Chrome → link → download
+(SHA-256 matched the release build) → tap APK:
+
+1. **Install unknown apps** — `Files` → "Allow from this source". Not Play Protect; the
+   per-source unknown-source permission. Verification: `appops get … REQUEST_INSTALL_PACKAGES`
+   returned `allow` after the toggle.
+2. **Chrome Safe Browsing** — "File might be harmful / Download anyway" on the APK download.
+   Chrome's download protection, not Play Protect.
+3. **Package installer** — "Do you want to install this app? / Cancel · Install".
+4. **Play Protect (first attempt)** — `verdict 9`, dialog
+   "App scan recommended — Play Protect hasn't seen this app before".
+   `Scan app` → `VerifyApps: JIT scan response: {"verdict":"SAFE"}` →
+   "This app looks safe — You can continue to install it".
+5. **Play Protect (retry)** — `verdict 11`,
+   "App blocked to protect your device — This app can request access to sensitive data.
+   This can increase the risk of identity theft or financial fraud." →
+   `INSTALL_FAILED_VERIFICATION_FAILURE` (session marked failed).
+
+### The decisive finding
+
+The block is **permission-based, not signature- or code-based**: Play Protect's own text
+names the sensitive-data capability. Obfuscation/packing/repackaging cannot change it,
+because removing the trigger means removing `READ_SMS` / `READ_CALL_LOG` / `READ_CONTACTS` /
+`RECORD_AUDIO` / `CAMERA` / `ACCESS_BACKGROUND_LOCATION` — i.e. the product itself.
+
+### What installs anyway
+
+```
+$ adb install -r app-release.apk        # verifier 1/1, Play Protect enabled
+Performing Streamed Install
+Success
+$ dumpsys package com.zeroagent.lab | grep -E 'versionCode|pkgFlags'
+  versionCode=2 … pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]
+```
+
+`adb install` succeeds with Play Protect enabled because the shell UID path records
+`Enforced verdict: VERIFICATION_ALLOW` and skips the interactive sensitive-permission
+review. That is the lab path this project already automates (`scripts/lab-provision.sh`).
+
+### Debug build control
+
+With verifier 1/1 the debug APK also installed (`Success`, `VERIFICATION_ALLOW`), so the
+release signature did not change ADB behaviour — it only removed the debuggable flag and
+gave the package a stable identity.
+
+Screenshots: `test-artifacts/pp-03-unknown-apps.png` (unknown sources),
+`pp-04-safe-browsing.png` (Chrome), `pp-05-installer.png`, `pp-06-play-protect.png`
+("App scan recommended"), `pp-07-safe.png` ("This app looks safe"),
+`pp-09-verdict11.png` ("App blocked to protect your device").
+
+### Honest limitation
+
+This was measured on a Pixel_7 AVD with real Play Store/GMS (Finsky) present. A physical
+phone may cache a different verdict, and Google's server-side classifier can change the
+result at any time. The `SAFE` JIT response and the later permission-policy block were both
+observed in the same session, so treat the interactive outcome as *policy-dependent*.

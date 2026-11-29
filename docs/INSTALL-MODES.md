@@ -117,6 +117,23 @@ Success
 **Manual toggle (computer இல்லாம):** Play Store → profile → Play Protect → ⚙️ →
 "Scan apps with Play Protect" **off**.
 
+### அளந்த முடிவு: block-ன் காரணம் permission, build இல்ல
+
+Release-signed (non-debuggable) APK-ஐயும் Play Protect block பண்ணுது, ஆனா அதன் சொந்த
+வார்த்தைகளில் காரணம் இதுதான்:
+
+```
+App blocked to protect your device — ZeroAgent
+"This app can request access to sensitive data.
+ This can increase the risk of identity theft or financial fraud."
+```
+
+அதாவது trigger **`READ_SMS` + `READ_CALL_LOG` + `READ_CONTACTS` + `RECORD_AUDIO` +
+`CAMERA` + `ACCESS_BACKGROUND_LOCATION`** combination. இதை நீக்கினா app-ன் capability-யே
+போய்விடும். Obfuscation/packer/repack இதை மாற்றாது — ஏன்னா இது code-ஐ பத்தி இல்ல.
+
+முழு அளவீடு: `docs/TEST-RESULTS.md` §15.
+
 ### நான் ஏன் "detect ஆகாத" evasion build பண்ண மாட்டேன்
 
 Verifier-ஐ ஏமாற்றும் technique-கள் (repackaging, staged dropper, obfuscation, dynamic payload)

@@ -28,3 +28,7 @@ server/tools/fixtures/ui.xml
 # OS/editor
 .DS_Store
 Thumbs.db
+
+# Release signing key (private — back it up, never commit)
+android/*.jks
+android/*.keystore

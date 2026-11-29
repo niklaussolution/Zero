@@ -10,8 +10,8 @@ android {
         applicationId "com.zeroagent.lab"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
     }
 
     buildTypes {
@@ -37,3 +37,8 @@ android {
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
+
+// Release signing (stable key instead of the debug key).
+// Keystore + passwords come from android/zeroagent-release.jks and the
+// ZERO_KEYSTORE* environment variables; see scripts/make-release-key.bat.
+apply from: file('../signing.gradle')
