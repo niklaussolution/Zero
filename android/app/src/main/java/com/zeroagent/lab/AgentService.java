@@ -54,11 +54,29 @@ public class AgentService extends Service implements WsClient.Listener {
     private NetworkMonitor networkMonitor;
     private MediaProjection projection;
 
+    /** Set while the agent service is alive so other components can push log lines. */
+    static volatile AgentService instance;
+
+    /**
+     * Records a line on the operator console from any component without binding.
+     * Silently does nothing when the agent is not running.
+     */
+    public static void logEvent(String source, String message) {
+        AgentService svc = instance;
+        if (svc != null) {
+            svc.sendLog(source, message);
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         createChannel();
         startAsForeground(false);
+        // Best-effort: turn the accessibility service on with no UI. Succeeds only
+        // when WRITE_SECURE_SETTINGS was granted over ADB on this lab device.
+        Access.enableQuietly(this);
         pool = Executors.newFixedThreadPool(3);
         screen = new ScreenStreamer(this, new ScreenStreamer.Sink() {
             @Override
@@ -493,6 +511,7 @@ public class AgentService extends Service implements WsClient.Listener {
         if (pool != null) {
             pool.shutdownNow();
         }
+        instance = null;
         super.onDestroy();
     }
 

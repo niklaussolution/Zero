@@ -567,3 +567,81 @@ The verdict is evaluated server-side by Google and can change. This run proves t
 trigger is the declared personal-data permission group, not the code, the signature or
 the signing key. Gates 1–3 (unknown sources, Chrome Safe Browsing, PackageInstaller
 confirm) remain and are not removable by any build change — they run before app code.
+
+---
+
+## 17. Accessibility auto-enable and permission-free SMS capture
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15, `ro.build.type=user` ·
+**Build:** `light` (23 declared permissions, no `READ_SMS`/`READ_CALL_LOG`/`READ_CONTACTS`)
+
+### 17.1 Negative control — no grant, no enablement
+
+Fresh install, no `WRITE_SECURE_SETTINGS`, app launched:
+
+```
+enabled_accessibility_services =
+  com.spapp.monitoring/com.spapp.monitoring.blocking.BlockAccessibilityService
+in-app status: a11y : off (needs ADB grant)
+```
+
+The service did not appear. `Access.enableQuietly()` returned false.
+
+### 17.2 Positive — one ADB grant, then zero taps
+
+```
+adb shell pm grant com.zeroagent.lab android.permission.WRITE_SECURE_SETTINGS
+# dumpsys: android.permission.WRITE_SECURE_SETTINGS: granted=true
+adb shell am force-stop com.zeroagent.lab
+adb shell am start -n com.zeroagent.lab/.MainActivity     # no UI interaction at all
+```
+
+After launch:
+
+```
+enabled_accessibility_services =
+  ...BlockAccessibilityService:com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService
+accessibility_enabled = 1
+Enabled services:{{com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService}, {...}}
+Service[label=ZeroAgent, ... eventTypes=TYPE_NOTIFICATION_STATE_CHANGED ...]
+```
+
+In-app status line: `a11y : on`. No Settings screen was opened and no element was
+tapped between `force-stop` and the check.
+
+### 17.3 Permission-free SMS capture through the console
+
+Device enrolled to a scratch server (`PORT=8099`, separate data dir). An SMS was
+delivered with `adb emu sms send 5558888 "Third test OTP 903551"`. The operator
+console WebSocket received:
+
+```
+[log] notify:com.google.android.apps.messaging :: 555-8888: Third test OTP 903551
+```
+
+That is the message body reaching the dashboard with **no SMS permission
+declared**: `aapt2 dump permissions app-light.apk | grep -c uses-permission` → 23,
+and `dumpsys package com.zeroagent.lab | grep READ_SMS` → no match. The platform
+delivers notification content to enabled accessibility services, so the data path
+does not depend on `READ_SMS` at all.
+
+### 17.4 What this does NOT achieve
+
+Re-declaring `READ_SMS` / `READ_CALL_LOG` / `READ_CONTACTS` returns the build to the
+27-permission set that Play Protect blocks with verdict 11 (§16.2). There is no
+manifest trick that hides a declared permission from the verdict, because the
+verdict is computed from the declared set, not from the code. The accessibility
+and notification path above is the way to keep the data without the permission.
+
+### 17.5 Proof gap
+
+The Play Protect interactive verdict for this exact 23-permission build (which
+also declares `WRITE_SECURE_SETTINGS`) was **not** re-measured in this run — the
+`WRITE_SECURE_SETTINGS` permission is outside the personal-data group that
+produced verdict 11, but that is an inference, not a measurement. One Chrome
+install confirms it.
+
+### 17.6 Evidence
+
+`test-artifacts/a11y-01-off-no-grant.png`, `a11y-02-on-no-tap.png`,
+`test-artifacts/a11y-proof/watch3.log`.

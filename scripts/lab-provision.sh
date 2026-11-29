@@ -102,6 +102,13 @@ do
   fi
 done
 
+say "[3b/6] Granting WRITE_SECURE_SETTINGS (lets the app enable its own accessibility service)"
+if "$ADB" shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1; then
+  say "  granted WRITE_SECURE_SETTINGS — accessibility turns on at next app launch, no tap"
+else
+  warn "WRITE_SECURE_SETTINGS not granted; the app will fall back to opening the settings page"
+fi
+
 say "[4/6] Special app-ops"
 "$ADB" shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 && say "  allowed MANAGE_EXTERNAL_STORAGE" || warn "MANAGE_EXTERNAL_STORAGE not set"
 "$ADB" shell appops set "$PKG" PROJECT_MEDIA allow >/dev/null 2>&1 && say "  allowed PROJECT_MEDIA (Android 15: dialog skipped in testing)" || warn "PROJECT_MEDIA not set"

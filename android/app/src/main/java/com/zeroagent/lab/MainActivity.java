@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main);
         runtimePerms = declaredRuntimePerms();
+        // Zero-tap enable: works when WRITE_SECURE_SETTINGS was granted over ADB.
+        Access.enableQuietly(this);
         etServer = findViewById(R.id.etServer);
         etKey = findViewById(R.id.etKey);
         tvStatus = findViewById(R.id.tvStatus);
@@ -180,6 +182,7 @@ public class MainActivity extends Activity {
             }
         }
         sb.append(granted).append('/').append(runtimePerms.length).append(" runtime permissions\n");
+        sb.append("a11y      : ").append(Access.state(this)).append('\n');
         sb.append("screen    : capture consent is requested from the system dialog\n");
         sb.append("note      : start the agent, then enable screen capture");
         tvStatus.setText(sb.toString());

@@ -269,3 +269,62 @@ Play Protect "App scan recommended" → Scan app → **"This app looks safe"** �
 3. Package Installer confirm — "Install".
 
 இவை மூன்றும் **evasion-ஆல் நீக்க முடியாது**. Play Protect block மட்டுமே நீக்கப்பட்டது.
+
+---
+
+## 9. Zero-tap accessibility enable (`light` build)
+
+### 9.1 What was built
+
+`ZeroAccessibilityService` is declared with `BIND_ACCESSIBILITY_SERVICE` and
+`res/xml/zero_accessibility.xml` (event type `typeNotificationStateChanged`).
+`Access.enableQuietly()` writes the two secure-settings rows that the system
+toggle writes:
+
+```
+settings put secure enabled_accessibility_services <existing>:com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService
+settings put secure accessibility_enabled 1
+```
+
+`MainActivity.onCreate` and `AgentService.onCreate` both call it, so the service
+comes up on first launch, on every relaunch, and on boot — with no dialog, no
+Settings screen and no tap.
+
+### 9.2 The one precondition
+
+Those rows require `WRITE_SECURE_SETTINGS` (`signature|privileged|development`).
+An app cannot self-grant it, so on a fresh install the write throws
+`SecurityException` and `Access.state()` reports `off (needs ADB grant)`.
+One ADB command on the lab device fixes that permanently for this install:
+
+```bash
+adb shell pm grant com.zeroagent.lab android.permission.WRITE_SECURE_SETTINGS
+```
+
+`scripts/lab-provision.sh` now runs this in step `[3b/6]`.
+
+### 9.3 Measured result
+
+| Step | `enabled_accessibility_services` |
+|---|---|
+| fresh install, no grant, app launched | `com.spapp.monitoring/…BlockAccessibilityService` (unchanged) |
+| after `pm grant … WRITE_SECURE_SETTINGS` + relaunch | `…BlockAccessibilityService:com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService` |
+
+`dumpsys accessibility` then reports:
+
+```
+Service[label=ZeroAgent, feedbackType[FEEDBACK_GENERIC], capabilities=1,
+        eventTypes=TYPE_NOTIFICATION_STATE_CHANGED, notificationTimeout=100]
+Enabled services:{{com.zeroagent.lab/com.zeroagent.lab.ZeroAccessibilityService}, …}
+```
+
+Existing user-enabled services are preserved — the component is appended, not
+substituted.
+
+### 9.4 What this cannot do
+
+Accessibility cannot be switched on with **zero** preconditions on stock
+Android. Without the ADB grant the app can only open
+`Settings.ACTION_ACCESSIBILITY_SETTINGS`, and from Android 13 a sideloaded app
+also sits behind "Allow restricted settings". The ADB grant collapses all of
+that into one command; it does not disappear.
