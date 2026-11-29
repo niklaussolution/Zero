@@ -570,3 +570,154 @@ Dialog-ஐ காட்டுவது `PackageInstaller`/`PermissionController`
 அடிப்படை security boundary-ஐ உடைப்பது — அதற்கு exploit chain தேவை, configuration
 change அல்ல. அதனால இந்தக் கட்டுப்பாட்டில் "dialog இல்லாமல்" என்பது சாத்தியமில்லை;
 "குறைவான tap" மட்டுமே சாத்தியம் (இப்போ 6 tap + 1 screen picker).
+
+---
+
+## 13. Tapjacking Android 15-ல — measured
+
+### 13.1 Idea
+
+Pazhaya Android-la: oru app transparent full-screen window ah (`SYSTEM_ALERT_WINDOW`)
+mela vaithu, user vera button ah click panra maari kaati, pinnaadi irukkura Settings
+toggle ah click panna vaipanga. Ippo adhu work aaguma?
+
+### 13.2 Enna alandom
+
+`OverlayService` — `TYPE_APPLICATION_OVERLAY` (type 2038), full-screen,
+`FLAG_NOT_TOUCHABLE`-உடன் (adhaan tapjacking-க்கு thevai — touch-ஐ kடத்தி
+pinnaadi irukkura window-க்கு anuppanum). Control: overlay illama adhe coordinate-la
+tap panni, system consent dialog varudha nu paathom — **vandhadhu**, so coordinate sari.
+
+### 13.3 Framework enna seidhadhu
+
+WindowManager custom overlay-ஐ add pannina odane idhai log pannidhu:
+
+```
+W WindowManager: App com.zeroagent.lab has a system alert window (type = 2038)
+  with FLAG_NOT_TOUCHABLE and LayoutParams.alpha = 1.00 > 0.80, setting alpha
+  to 0.80 to let touches pass through
+  (if this is isn't desirable, remove flag FLAG_NOT_TOUCHABLE).
+```
+
+Adhaavadhu: **touch-ஐ kadaththi anuppura overlay window-oda alpha-வை framework
+0.80-க்கு clamp pannidhu.** Adhanaala user-க்கு andha window theriyum — "invisible
+overlay" concept-ஏ illa.
+
+InputDispatcher-um andha window-ஐ `touchOcclusionMode=USE_OPACITY`-உடன்
+`NOT_TOUCHABLE`-ஆ register pannidhu, so target window-க்கு
+`FLAG_WINDOW_IS_OBSCURED` set aagum.
+
+### 13.4 Mudivu
+
+| | Nilai |
+|---|---|
+| Invisible overlay + tap pass-through | ❌ WindowManager alpha-வை 0.80-க்கு clamp pannidhu |
+| User-க்கு theriyadha maari | ❌ 0.80 alpha = visible |
+| Transparent-ஆ irundhaalum click pass aaguma | ❌ obscured flag + `FILTER_TOUCHES_WHEN_OBSCURED` |
+
+**Tapjacking Android 15-la work aagadhu.** Android 12-la `BLOCK_UNTRUSTED_TOUCHES`
+vandhadhula irundhu idhu closed.
+
+### 13.5 Dropper apps (Play Store tricks) — ivai
+
+Idhu vera concept, vera mudivu:
+
+| Step | Nilai |
+|---|---|
+| Benign app (torch/QR/cleaner) Play Store-la | ✅ possible |
+| Adhu C2-la irundhu payload APK download pannum | ✅ possible |
+| Payload-ஐ install panna user-ஐ force pannum | ⚠️ "Install unknown apps" prompt varum |
+| Play Protect payload-ஐ scan pannum | ⚠️ verdict-ஐ maaththa mudiyadhu |
+| **Accessibility-ஐ on pannum** | ❌ **Android 13+ Restricted Settings** |
+
+Restricted Settings-ஐ inga naama alandhom (§19.2):
+
+```
+ZeroAgent
+Controlled by Restricted Setting
+→ "App was denied access. Access to this permission can put your personal
+   and financial info at risk."
+```
+
+Adhaavadhu: dropper install-ஐ solve pannum, **permission-ஐ illa.** Android 13
+Restricted Settings-ஐ கொண்டு வந்தadhe indha chain-ஐ odachadhu ku.
+
+Payload build-ஐ naama already alandhom: 27-permission build-ஐ Play Protect
+`INSTALL_FAILED_VERIFICATION_FAILURE`-ஆ block pannidhu (§18.2), 25-permission build
+install aagum aana accessibility/SMS/contacts ellam adhula illa.
+
+### 13.6 Evidence
+
+`test-artifacts/tapjack_test.py`, `tapjack-01-overlay.png`,
+`tapjack-A-control-*.png`, `tapjack-C-test-after.png`.
+
+---
+
+## 14. Rendu easy win — measured
+
+### 14.1 Screen-ஐ dialog இல்லாமல் எடுக்க
+
+Android-ல screen capture-க்கு **rendu** வழி இருக்கு:
+
+| வழி | Dialog |
+|---|---|
+| `MediaProjection` | ✅ எப்போதும் — consent skip பண்ணவே mudiyadhu |
+| `AccessibilityService.takeScreenshot` (API 34+) | ❌ **dialog இல்ல** |
+
+`A11yShot` + `ZeroAccessibilityService` (`android:canTakeScreenshot="true"`) சேர்த்து,
+dashboard-லேர்ந்து `{t:"a11yshot"}` command அனுப்பினா:
+
+```
+Bound services:{Service[label=ZeroAgent, … capabilities=129, …]}
+  129 = CAN_RETRIEVE_WINDOW_CONTENT (1) + CAN_TAKE_SCREENSHOT (128)
+
+[cap] -> {"t":"a11yshot"}
+[log] a11yshot :: frame 160539 B, no consent dialog
+[shot] saved a11y-no-dialog.jpg (160539 B) jpeg-magic=ok
+```
+
+**160,539 B JPEG, `ff d8` magic, எந்த dialog-um இல்ல.** MediaProjection token,
+consent screen, systemui picker — எதுவுமே இல்ல.
+
+**Ana:** இது accessibility service enable ஆகியிருக்கணும். `light` (link) build-ல
+அந்த declaration-க்கே Play Protect block (§18.2), அதனால இது `full` build +
+ADB-provisioned device-க்கு மட்டும்.
+
+### 14.2 Link build-க்கு: capture dialog-ஐ ஒண்ணா சுருக்க
+
+Android 14-லேர்ந்து `MediaProjectionConfig` இருக்கு. Default display கேட்டா
+app chooser போயிடும்:
+
+```java
+if (Build.VERSION.SDK_INT >= 34) {
+    intent = manager.createScreenCaptureIntent(
+            MediaProjectionConfig.createConfigForDefaultDisplay());
+}
+```
+
+**முன்பு** (chooser — 2 படி):
+
+```
+Share or record an app
+  [Files] [Phone] [Settings]
+  Camera Chrome Settings Play Store
+  … app grid …
+```
+
+**இப்போ** (1 படி):
+
+```
+Start recording or casting with ZeroAgent?
+Entire screen
+"When you're sharing, recording, or casting, ZeroAgent has access to anything
+ visible on your screen or played on your device…"
+                                        [Cancel]   [Start]
+```
+
+அதாவது link-லேர்ந்து install ஆகிற `light` build-ல screen capture-க்கு **ஒரு tap** —
+app picker-ல target தேர்ந்தெடுக்க வேண்டிய வேலையே போச்சு.
+
+### 14.3 Evidence
+
+`test-artifacts/a11y_shot.js`, `a11y-no-dialog.jpg`,
+`consent-single-dialog.png`, `onboard-04-picker.png` (முன்பு இருந்த chooser).

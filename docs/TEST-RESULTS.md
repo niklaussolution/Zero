@@ -962,3 +962,167 @@ straight-line sequence of system buttons.
   evidenced from the device camera service log, not from received frames.
 - The screen-capture picker on Android 15 offers per-app sharing first; selecting
   "Entire screen" was not completed here.
+
+---
+
+## 21. Tapjacking and dropper chains on Android 15
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15 · **Play Protect:** ON
+
+### 21.1 Tapjacking: the framework clamps the overlay
+
+`OverlayService` adds a full-screen `TYPE_APPLICATION_OVERLAY` window (type 2038) with
+`FLAG_NOT_TOUCHABLE`, which is the flag a tapjacking overlay needs so the touch travels
+through to the window underneath. Adding it produces this, immediately:
+
+```
+W WindowManager: App com.zeroagent.lab has a system alert window (type = 2038)
+  with FLAG_NOT_TOUCHABLE and LayoutParams.alpha = 1.00 > 0.80, setting alpha to 0.80
+  to let touches pass through
+  (if this is isn't desirable, remove flag FLAG_NOT_TOUCHABLE).
+```
+
+So the platform deliberately forces such a window down to 0.80 alpha: it cannot be
+invisible. The input dispatcher registers the same window as:
+
+```
+inputConfig=NOT_VISIBLE | NOT_FOCUSABLE | NOT_TOUCHABLE
+touchOcclusionMode=USE_OPACITY
+```
+
+A touch delivered to the window under an overlay is tagged
+`FLAG_WINDOW_IS_OBSCURED` (or `FLAG_WINDOW_IS_PARTIALLY_OBSCURED`), and
+`View.onFilterTouchEventForSecurity()` discards it for views that set
+`filterTouchesWhenObscured` — which is the reason Android 12 introduced
+`BLOCK_UNTRUSTED_TOUCHES`.
+
+Control: with no overlay, a tap at `916,746` on the accessibility screen opened
+
+```
+"Allow ZeroAgent to have full control of your device?"
+```
+
+so the coordinate and the target were correct; the failure mode belongs to the overlay,
+not the test.
+
+### 21.2 Dropper: solves delivery, not permission
+
+The dropper pattern (benign app on Play → downloads payload → prompts install) is real
+and is what Anatsa/TeaBot-class trojans do. On this OS version it stops at two gates
+already measured in this document:
+
+1. **The install itself.** The payload is the same APK, so Play Protect's verdict is
+   unchanged: the 27-permission build fails with
+   `INSTALL_FAILED_VERIFICATION_FAILURE` (§18.2); only the 25-permission build passes,
+   and that build has no SMS/contacts/call-log/accessibility.
+2. **Restricted Settings.** Even once installed, a sideloaded app is blocked from
+   accessibility:
+
+   ```
+   ZeroAgent
+   Controlled by Restricted Setting
+   → "App was denied access. Access to this permission can put your personal and
+      financial info at risk."
+   ```
+
+   (§19.2). Android 13 added this gate specifically to break the dropper → accessibility
+   chain.
+
+### 21.3 Conclusion
+
+Neither technique yields silent accessibility on Android 15. Tapjacking is closed by an
+explicit WindowManager clamp plus obscured-touch filtering; the dropper path moves the
+APK but leaves Play Protect and Restricted Settings intact. The routes that do work are
+the ones already measured: a one-off ADB `pm grant`, root, or a privileged install.
+
+### 21.4 Evidence
+
+`test-artifacts/tapjack_test.py`, `tapjack-01-overlay.png`,
+`tapjack-A-control-before.png`, `tapjack-A-control-after.png`,
+`tapjack-C-test-after.png`.
+
+---
+
+## 22. Screen capture without the consent dialog (accessibility) and a one-tap dialog (MediaProjection)
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15 · Play Protect ON
+
+### 22.1 Dialog-free frames through the accessibility service
+
+`ZeroAccessibilityService` now declares `android:canTakeScreenshot="true"`, and
+`A11yShot` calls `AccessibilityService.takeScreenshot(Display.DEFAULT_DISPLAY, …)`
+(API 34+), converts the `HardwareBuffer` to a `Bitmap`, copies it out, and JPEG-encodes it.
+`AgentService` gained the command `{ "t": "a11yshot" }` which sends the result on channel 1.
+
+Bound service capabilities after enabling:
+
+```
+Bound services:{Service[label=ZeroAgent, feedbackType[FEEDBACK_GENERIC], capabilities=129,
+  eventTypes=TYPE_NOTIFICATION_STATE_CHANGED, notificationTimeout=100, requestA11yBtn=false]}
+```
+
+`129` = `CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT` (1) + `CAPABILITY_CAN_TAKE_SCREENSHOT` (128).
+
+Dashboard exchange:
+
+```
+[cap] -> {"t":"a11yshot"}
+[log] a11yshot :: frame 160539 B, no consent dialog
+[shot] saved a11y-no-dialog.jpg (160539 B) jpeg-magic=ok   (first two bytes ff d8)
+```
+
+No MediaProjection token, no consent screen and no systemui picker were involved: the
+whole path is accessibility-service to operator console. This is the one capability in
+this project that is genuinely dialog-free, because the platform hands screenshots to a
+service that already holds the capability, rather than to the app.
+
+**Prerequisite:** the service must be enabled. On the `light` build the accessibility
+declaration itself makes Play Protect refuse the install (§19.1), so this path exists
+only in the `full` build on an ADB-provisioned device.
+
+**Lab note:** this AVD carried a preinstalled package `com.spapp.monitoring`
+(service label `ZeroDayRAT`, capabilities `161`) that repeatedly replaced
+`enabled_accessibility_services` with itself, so our component was silently dropped
+between runs. Removing it (`pm uninstall --user 0 com.spapp.monitoring`) made the state
+stable. The screenshots above were taken after that removal.
+
+### 22.2 MediaProjection reduced to a single confirm
+
+`ConsentActivity` now uses `MediaProjectionConfig.createConfigForDefaultDisplay()` on
+API 34+, which removes the per-app target chooser.
+
+Before (chooser, two interactions):
+
+```
+Share or record an app
+  [Files] [Phone] [Settings]
+  Camera  Chrome  Settings  Play Store
+  … app grid …
+```
+
+After (one confirm):
+
+```
+Start recording or casting with ZeroAgent?
+Entire screen
+"When you're sharing, recording, or casting, ZeroAgent has access to anything visible
+ on your screen or played on your device. So be careful with things like passwords,
+ payment details, messages, photos, and audio and video."
+                                                    [Cancel]  [Start]
+```
+
+So the link-installable `light` build needs one tap for screen capture instead of
+choosing a target and then confirming.
+
+### 22.3 Limits
+
+- `a11yshot` needs the accessibility service enabled; it cannot bootstrap itself.
+- The consent in 22.2 still exists — Android has no supported way to skip it, which is
+  the point of the accessibility path above.
+- `A11yShot` swallows failures and returns null; it deliberately does not surface the
+  platform error code to the caller.
+
+### 22.4 Evidence
+
+`test-artifacts/a11y_shot.js`, `a11y-no-dialog.jpg`, `consent-single-dialog.png`,
+`consent-trigger.log`.

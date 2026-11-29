@@ -25,6 +25,11 @@ import java.util.List;
 public class ZeroAccessibilityService extends AccessibilityService {
     private static volatile ZeroAccessibilityService instance;
 
+    /** The live service instance, or null when it is not enabled or not bound. */
+    public static ZeroAccessibilityService instance() {
+        return instance;
+    }
+
     public static boolean connected() {
         return instance != null;
     }
