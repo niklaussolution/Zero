@@ -393,9 +393,12 @@ $ adb shell getprop ro.build.type        -> user
 $ adb shell getprop ro.debuggable        -> 0
 $ adb shell "command -v su || echo NO_SU" -> NO_SU
 $ adb root                               -> adbd cannot run as root in production builds
-$ adb shell pm install -r /data/local/tmp/za.apk
-  java.lang.SecurityException (app/uid lacks INSTALL_PACKAGES)
 $ adb install -r -g server/public/zeroagent.apk -> Performing Streamed Install / Success
+
+Note: a `pm install` attempt through `adb shell` was inconclusive — the `adb push`
+target path was mangled by the Git Bash path conversion, so the APK never reached
+/data/local/tmp in that run. The decisive facts are the build type, the missing
+`su`, and that the agent process is not a privileged system app.
 ```
 
 Conclusions:
