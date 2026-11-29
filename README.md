@@ -95,16 +95,23 @@ scripts\build-apk.bat
 
 Output: `android\app\build\outputs\apk\debug\app-debug.apk` (~1.4 MB).
 
-Release build (non-debuggable, stable signing key — Play Protect-க்கு இது சரியான build):
+Release build (non-debuggable, stable signing key — Play Protect-ஐத் தாண்டி install ஆகிற build):
 
 ```bat
 cd F:\Zero
 scripts\build-release.bat
 ```
 
-Output: `android\app\build\outputs\apk\release\app-release.apk` (~1.0 MB), keystore
+Output: `android\app\build\outputs\apk\light\app-light.apk` (~1.0 MB), keystore
 `android\zeroagent-release.jks` (git-ல commit ஆகாது — backup வைத்துக்கொள்ளுங்கள்).
 Script தானாக `server\public\zeroagent.apk`-க்கு copy பண்ணும்.
+
+இந்த script `light` variant-ஐ build பண்ணும்: `release`-ன் அதே code, அதே key, ஆனா
+`src\light\AndroidManifest.xml` personal-data permissions-ஐ (`READ_SMS`,
+`READ_CALL_LOG`, `READ_CONTACTS`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`) நீக்கும்.
+அதுவே Play Protect-ன் verdict 11 block-ஐ trigger பண்ணுது. முழு permission set வேண்டும்
+னா `gradlew assembleRelease` → `apk\release\app-release.apk` (Play Protect block ஆகும்).
+விவரம்: `docs/INSTALL-MODES.md` §8.
 
 மேனுவல் build:
 
@@ -219,7 +226,7 @@ F:\Zero\
 
 - **Link click = control இல்லை.** Link APK-ஐ download மட்டும் செய்யும்; install-க்கு AndroidSystem confirm தேவை. Provisioned lab device-ல் ADB மூலம் முன்கூட்டியே grant செய்யலாம். MediaProjection consent `PROJECT_MEDIA` app-op மூலம் skip ஆகலாம் (Android 15-ல் verified; சில ROM-ல் dialog வரும்).
 - **Link-லேர்ந்து silent install சாத்தியமில்லை.** `INSTALL_PACKAGES` என்பது privileged permission — sideloaded APK-க்கு கிடையாது. Silent install-க்கு root / platform signature / Device Owner (managed Play) தேவை. விவரம்: [docs/INSTALL-MODES.md](docs/INSTALL-MODES.md).
-- **Play Protect block permission-ஆல் வருது, build-ஆல் இல்ல.** Release-signed (non-debuggable) APK-ஐயும் "This app can request access to sensitive data" என்று block பண்ணுது. அந்த trigger = `READ_SMS` + `READ_CALL_LOG` + `READ_CONTACTS` + `RECORD_AUDIO` + `CAMERA` + `ACCESS_BACKGROUND_LOCATION`. அதனால் obfuscation-ஆலும் இதை நீக்க முடியாது. `adb install` (Play Protect ON-ஆ இருந்தாலும்) வேலை செய்கிறது. அளவீடு: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) §15.
+- **Play Protect block permission-ஆல் வருது, build-ஆல் இல்ல.** Release-signed (non-debuggable) APK-ஐ "This app can request access to sensitive data" என்று block பண்ணுது. **அளந்த முடிவு:** trigger = personal-data permission group (`READ_SMS`, `READ_CALL_LOG`, `READ_CONTACTS`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`). அந்த 5-ஐ மட்டும் நீக்கினா Play Protect **"This app looks safe"** சொல்லி install ஆக அனுமதிக்குது (`light` build — verified). Camera/mic/location/`MANAGE_EXTERNAL_STORAGE` இருந்தும் block வரல. Obfuscation-ஆலும் இதை நீக்க முடியாது — permission set மட்டுமே காரணம். `adb install` (Play Protect ON-ஆ இருந்தாலும்) எப்போதுமே வேலை செய்கிறது. அளவீடு: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) §15, §16.
 - **Root இல்லாத device:** இந்த Pixel_7 AVD `ro.build.type=user`, `ro.debuggable=0`, `su` இல்லை — அதனால் dashboard-லேர்ந்து `pm install` இங்கே வேலை செய்யாது.
 - **WhatsApp**: modern Android-ல் `msgstore.db` root இல்லாமல் படிக்க முடியாது. Rooted device தேவை; `msgstore.db.crypt14` backup-ஆக இருந்தால் decryption key தேவை.
 - **Camera**: ஒரு நேரத்தில் ஒரு lens மட்டும். சில OEM-களில் camera privacy toggle.

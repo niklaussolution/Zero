@@ -22,6 +22,11 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Same code as release, but src/light/AndroidManifest.xml removes the
+        // personal-data permissions that Play Protect flags as "sensitive data".
+        light {
+            initWith release
+        }
     }
 
     compileOptions {

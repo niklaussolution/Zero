@@ -205,3 +205,67 @@ project-ல் implement ஆகவில்லை (device-owner receiver இல�
 - Permission prompts இல்லாம install: **ADB provisioning-ல் சாத்தியம்** — implement + verified.
 - Play Protect block: **உங்கள் device-ல் setting-ஆல் off** — verified.
 - வேற யாரோட device-ல் detect ஆகாம install: **scope-க்கு வெளியே**; அதற்கான code இல்லை.
+
+---
+
+## 8. `light` build — Play Protect block இல்லாம install ஆகிற build (measured)
+
+`adb install` பாதை Play Protect-ஐ **தாண்டி** போகுது (Finsky log: `VERIFICATION_ALLOW`),
+அதனால அது சரியான அளவுகோல் இல்லை. UI வழியில (Chrome → download → Package Installer)
+Play Protect சொல்ற verdict-தான் உண்மையானது. அதை இரண்டு build-களுக்கும் அளந்தோம்.
+
+### 8.1 அளந்த result
+
+| Build | Permissions | Play Protect verdict | முடிவு |
+|---|---|---|---|
+| `release` | 27 | `Scan app` → JIT `SAFE` → **verdict 11** "App blocked to protect your device — This app can request access to sensitive data" | `INSTALL_FAILED_VERIFICATION_FAILURE` |
+| `light` | 22 | `Scan app` → JIT `SAFE` → **"This app looks safe — You can continue to install it"** | **install ஆயிடுச்சு** |
+
+இரண்டு build-உம் ஒரே code, ஒரே release key, ஒரே versionCode (2). வித்தியாசம்
+**manifest permission set மட்டும்**.
+
+### 8.2 என்ன நீக்கப்பட்டது
+
+`android/app/src/light/AndroidManifest.xml` இந்த 5-ஐ `tools:node="remove"` பண்ணுது:
+
+- `READ_SMS`
+- `READ_CALL_LOG`
+- `READ_CONTACTS`
+- `READ_PHONE_STATE`
+- `READ_PHONE_NUMBERS`
+
+இதுவே Play Protect-ன் "can request access to sensitive data" trigger. Google-ன்
+சொந்த code scan (`{"verdict":"SAFE"}`) இந்த build-ஐ malformed-ஆ சொல்லல்ல — அதனால
+obfuscation/packer எதுவும் இந்த block-ஐ நீக்காது; permission set மட்டுமே நீக்கும்.
+
+### 8.3 என்ன இழக்கிறோம்
+
+SMS, call log, contacts, phone number dump. மற்ற எல்லாம் அப்படியே:
+screen capture (MediaProjection), camera, microphone, location, file manager
+(`MANAGE_EXTERNAL_STORAGE`), app list (`QUERY_ALL_PACKAGES`), boot start,
+notifications. Runtime permission count 9 → 5.
+
+`DataCollector` ஏற்கனவே ஒவ்வொரு query-ஐயும் `SecurityException`-ல catch பண்ணுது,
+அதனால நீக்கினாலும் app crash ஆகாது — அந்த tab காலியா திரும்பும்.
+
+### 8.4 Build / install
+
+```bat
+scripts\build-release.bat          :: assembleLight → server\public\zeroagent.apk
+```
+
+Verified on Pixel_7 AVD, Android 15 (`ro.build.type=user`), Play Protect ON
+(`package_verifier_enable=1`, `verifier_verify_adb_installs=1`):
+Chrome link → "File might be harmful" → Download anyway → Package Installer →
+Play Protect "App scan recommended" → Scan app → **"This app looks safe"** → Install →
+`pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]` (debuggable இல்லை) → enroll ஆகி dashboard-ல online.
+
+### 8.5 மீதி இருக்கிற gate-கள்
+
+`light` build-உம் இவற்றைத் தாண்டணும் (இவை app code-க்கு முன்பே நடக்கின்றன):
+
+1. "Install unknown apps" — ஒரு முறை toggle (Chrome/Files).
+2. Chrome Safe Browsing "File might be harmful" — "Download anyway".
+3. Package Installer confirm — "Install".
+
+இவை மூன்றும் **evasion-ஆல் நீக்க முடியாது**. Play Protect block மட்டுமே நீக்கப்பட்டது.

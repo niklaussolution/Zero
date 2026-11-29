@@ -499,3 +499,71 @@ This was measured on a Pixel_7 AVD with real Play Store/GMS (Finsky) present. A 
 phone may cache a different verdict, and Google's server-side classifier can change the
 result at any time. The `SAFE` JIT response and the later permission-policy block were both
 observed in the same session, so treat the interactive outcome as *policy-dependent*.
+
+---
+
+## 16. Reduced-permission (`light`) build passes the Play Protect install gate
+
+**Date:** 2026-11-29 · **Device:** Pixel_7 AVD, Android 15, `ro.build.type=user` ·
+**Play Protect:** ON (`package_verifier_enable=1`, `verifier_verify_adb_installs=1`)
+
+### 16.1 Why `adb install` is not a valid control
+
+`adb install` of the **full** APK succeeded with Play Protect enabled. Finsky log:
+
+```
+VerifyApps: [ADV] Verifier app returned response for com.zeroagent.lab (id=0): verdict=1, reason=0
+VerifyApps: [ADV] Enforced verdict for com.zeroagent.lab: VERIFICATION_ALLOW
+```
+
+The ADB install path is forced to `VERIFICATION_ALLOW`, so it cannot reproduce the
+interactive verdict. All conclusions below come from the real
+Chrome → download → PackageInstaller → Play Protect flow.
+
+### 16.2 A/B result
+
+| Build | Declared permissions | Interactive Play Protect outcome | Install |
+|---|---|---|---|
+| `release` | 27 | verdict 9 → `Scan app` → JIT `{"verdict":"SAFE"}` → **verdict 11** "App blocked to protect your device — This app can request access to sensitive data" | `INSTALL_FAILED_VERIFICATION_FAILURE` |
+| `light` | 22 | verdict 9 → `Scan app` → **"This app looks safe — You can continue to install it"** | **installed** |
+
+Both builds share the same source, the same release key and `versionCode=2`. The only
+difference is the manifest permission set, so the verdict change is attributable to it.
+
+### 16.3 Permissions removed in `light`
+
+`android/app/src/light/AndroidManifest.xml` removes exactly five:
+
+`READ_SMS`, `READ_CALL_LOG`, `READ_CONTACTS`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`
+
+Everything the dashboard needs is retained: `CAMERA`, `RECORD_AUDIO`,
+`ACCESS_FINE/COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, MediaProjection foreground
+service types, `MANAGE_EXTERNAL_STORAGE`, `QUERY_ALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`,
+`POST_NOTIFICATIONS`.
+
+### 16.4 Post-install verification
+
+```
+package:com.zeroagent.lab
+versionCode=2  versionName=1.1
+pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]        <- not debuggable
+```
+
+Enrollment over the real link produced device `68eb9c21-2c73-4c75-b860-4e1c08d3c79e`
+with `ownerId` = admin; `/health` reported `{"devices":1,"online":1}`. In-app status line
+shows `granted : 0/5 runtime permissions` — the counter now counts only permissions this
+build declares (`MainActivity.declaredRuntimePerms()`), instead of reporting an
+unreachable `x/9`.
+
+### 16.5 Evidence
+
+`test-artifacts/pp-light-01-installer.png`, `pp-light-02-scanprompt.png`,
+`pp-light-03-safe.png` (first light build), `pp-light-05-safe-final.png` (final build),
+`pp-light-06-enrolled.png`. Control for the blocked build: `pp-09-verdict11.png`.
+
+### 16.6 Honest limitation
+
+The verdict is evaluated server-side by Google and can change. This run proves the
+trigger is the declared personal-data permission group, not the code, the signature or
+the signing key. Gates 1–3 (unknown sources, Chrome Safe Browsing, PackageInstaller
+confirm) remain and are not removable by any build change — they run before app code.

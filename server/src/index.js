@@ -734,7 +734,7 @@ code{background:#0b1220;border:1px solid #1f2937;border-radius:6px;padding:2px 6
 <code>key:    ${escapeHtml(user.deviceKey)}</code>
 </div>
 <div class="step"><strong>3. Grant the required on-device permissions</strong>
-<p class="small">Android shows runtime prompts for camera, microphone, location, SMS, contacts, call logs and screen capture. Nothing is collected before those prompts are approved.</p></div>
+<p class="small">Android shows runtime prompts for camera, microphone, location and screen capture. Nothing is collected before those prompts are approved.</p></div>
 <div class="step"><strong>4. Start the agent</strong>
 <p class="small">Open the app, tap “Grant runtime permissions”, “Enable screen capture”, then “Start agent”. The device appears on this operator's dashboard only.</p></div>
 <p class="small">USB alternative: <code>adb install -r app-debug.apk &amp;&amp; adb shell am start -a android.intent.action.VIEW -d "${escapeHtml(deep)}" com.zeroagent.lab</code></p>

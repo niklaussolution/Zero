@@ -1,10 +1,14 @@
 @echo off
-REM Build the release-signed (non-debuggable) APK.
+REM Build the release-signed (non-debuggable), reduced-permission APK.
 REM
-REM Why: a debug-signed APK is what Android/Play Protect treat as an unknown
-REM package. A stable private release key plus a non-debuggable build removes
-REM that class of warning. It does NOT remove the permission-based Play Protect
-REM review that appears for apps requesting SMS/call-log/contacts/location.
+REM Two variants exist:
+REM   release - every permission (SMS, call log, contacts, phone state).
+REM             Play Protect blocks this build with verdict 11
+REM             ("App blocked ... can request access to sensitive data").
+REM   light   - same code, same signing key, minus that personal-data group
+REM             (src/light/AndroidManifest.xml). Play Protect returns
+REM             "This app looks safe" and lets it install.
+REM This script builds `light` because it is the build that installs.
 REM See docs/INSTALL-MODES.md.
 setlocal
 cd /d "%~dp0.."
@@ -25,14 +29,14 @@ if not exist "android\zeroagent-release.jks" (
   echo [1/4] Using existing keystore android\zeroagent-release.jks
 )
 
-echo [2/4] Building release APK...
+echo [2/4] Building light APK...
 cd android
 set JAVA_HOME=%CD%\..\tools\jdk-21.0.13.1+2
-call gradlew.bat assembleRelease --console=plain
+call gradlew.bat assembleLight --console=plain
 if errorlevel 1 exit /b 1
 cd ..
 
-set APK=android\app\build\outputs\apk\release\app-release.apk
+set APK=android\app\build\outputs\apk\light\app-light.apk
 if not exist "%APK%" (
   echo ERROR: release APK not produced.
   exit /b 1

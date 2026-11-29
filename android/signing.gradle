@@ -32,5 +32,14 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        // The reduced-permission variant is signed with the same key so it can
+        // update an existing install in place.
+        light {
+            minifyEnabled false
+            shrinkResources false
+            if (keystoreFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 }

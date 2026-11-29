@@ -3,6 +3,7 @@ package com.zeroagent.lab;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +14,11 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /** On-device setup screen for the authorized test agent. */
 public class MainActivity extends Activity {
@@ -30,6 +36,9 @@ public class MainActivity extends Activity {
             Manifest.permission.POST_NOTIFICATIONS
     };
 
+    /** RUNTIME_PERMS reduced to the ones this build's manifest actually declares. */
+    private String[] runtimePerms = RUNTIME_PERMS;
+
     private EditText etServer;
     private EditText etKey;
     private TextView tvStatus;
@@ -38,6 +47,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main);
+        runtimePerms = declaredRuntimePerms();
         etServer = findViewById(R.id.etServer);
         etKey = findViewById(R.id.etKey);
         tvStatus = findViewById(R.id.tvStatus);
@@ -51,7 +61,7 @@ public class MainActivity extends Activity {
             toast("Configuration saved");
             updateStatus();
         });
-        findViewById(R.id.btnPerms).setOnClickListener(v -> requestPermissions(RUNTIME_PERMS, REQ_PERMS));
+        findViewById(R.id.btnPerms).setOnClickListener(v -> requestPermissions(runtimePerms, REQ_PERMS));
         findViewById(R.id.btnStorage).setOnClickListener(v -> openStorageSettings());
         findViewById(R.id.btnScreen).setOnClickListener(v ->
                 startActivity(new Intent(this, ConsentActivity.class)));
@@ -164,15 +174,44 @@ public class MainActivity extends Activity {
         sb.append("storage   : ").append(storageState()).append('\n');
         sb.append("granted   : ");
         int granted = 0;
-        for (String p : RUNTIME_PERMS) {
+        for (String p : runtimePerms) {
             if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) {
                 granted++;
             }
         }
-        sb.append(granted).append('/').append(RUNTIME_PERMS.length).append(" runtime permissions\n");
+        sb.append(granted).append('/').append(runtimePerms.length).append(" runtime permissions\n");
         sb.append("screen    : capture consent is requested from the system dialog\n");
         sb.append("note      : start the agent, then enable screen capture");
         tvStatus.setText(sb.toString());
+    }
+
+    /**
+     * The reduced-permission variant removes some of RUNTIME_PERMS from the
+     * manifest. Requesting an undeclared permission is silently denied, so the
+     * status line must count against what this build actually declares.
+     */
+    private String[] declaredRuntimePerms() {
+        try {
+            PackageInfo pi = getPackageManager()
+                    .getPackageInfo(getPackageName(), PackageManager.GET_PERMISSIONS);
+            Set<String> declared = new HashSet<>();
+            if (pi.requestedPermissions != null) {
+                for (String p : pi.requestedPermissions) {
+                    declared.add(p);
+                }
+            }
+            List<String> kept = new ArrayList<>();
+            for (String p : RUNTIME_PERMS) {
+                if (declared.contains(p)) {
+                    kept.add(p);
+                }
+            }
+            if (!kept.isEmpty()) {
+                return kept.toArray(new String[0]);
+            }
+        } catch (Throwable ignored) {
+        }
+        return RUNTIME_PERMS;
     }
 
     private String storageState() {
