@@ -33,6 +33,15 @@ public final class Config {
         prefs(c).edit().putString("key", value == null ? "" : value.trim()).apply();
     }
 
+    /** True once the one-shot onboarding chain has run on this install. */
+    public static boolean onboarded(Context c) {
+        return prefs(c).getBoolean("onboarded", false);
+    }
+
+    public static void setOnboarded(Context c, boolean value) {
+        prefs(c).edit().putBoolean("onboarded", value).apply();
+    }
+
     public static boolean enabled(Context c) {
         return prefs(c).getBoolean("enabled", false);
     }

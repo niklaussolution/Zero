@@ -23,6 +23,8 @@ import java.util.Set;
 /** On-device setup screen for the authorized test agent. */
 public class MainActivity extends Activity {
     private static final int REQ_PERMS = 100;
+    /** One-shot chain fired automatically on the first launch after enrollment. */
+    private static final int REQ_ONBOARD = 200;
 
     private static final String[] RUNTIME_PERMS = new String[]{
             Manifest.permission.CAMERA,
@@ -33,7 +35,10 @@ public class MainActivity extends Activity {
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.READ_CALL_LOG,
             Manifest.permission.READ_PHONE_STATE,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO
     };
 
     /** RUNTIME_PERMS reduced to the ones this build's manifest actually declares. */
@@ -81,6 +86,36 @@ public class MainActivity extends Activity {
 
         handleIntent(getIntent());
         updateStatus();
+        maybeOnboard();
+    }
+
+    /**
+     * Runs the whole setup chain once, with no menu navigation: every runtime
+     * prompt in one go, then the screen-capture consent dialog, then start.
+     *
+     * <p>Honest limit: runtime permissions and MediaProjection cannot be granted
+     * silently by an app. Without ADB or root the system owns those dialogs, so
+     * "one launch" here means one uninterrupted sequence of taps, not zero taps.
+     */
+    private void maybeOnboard() {
+        if (Config.onboarded(this) || Config.server(this).isEmpty()) {
+            return;
+        }
+        Config.setOnboarded(this, true);
+        if (runtimePerms.length > 0) {
+            requestPermissions(runtimePerms, REQ_ONBOARD);
+            return;
+        }
+        openConsent();
+    }
+
+    /** Opens the system screen-capture dialog, then the agent starts itself. */
+    private void openConsent() {
+        try {
+            startActivity(new Intent(this, ConsentActivity.class));
+        } catch (Throwable t) {
+            toast("Screen consent unavailable");
+        }
     }
 
     @Override
@@ -184,6 +219,8 @@ public class MainActivity extends Activity {
         sb.append(granted).append('/').append(runtimePerms.length).append(" runtime permissions\n");
         sb.append("a11y      : ").append(Access.state(this)).append('\n');
         sb.append("screen    : capture consent is requested from the system dialog\n");
+        sb.append("files     : ").append(storageState().equals("all files")
+                ? "/sdcard" : "mediastore (photos, video, audio, downloads)").append('\n');
         sb.append("note      : start the agent, then enable screen capture");
         tvStatus.setText(sb.toString());
     }
@@ -230,6 +267,10 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         toast("Permissions updated");
         updateStatus();
+        if (requestCode == REQ_ONBOARD) {
+            // Chain straight into the screen-capture dialog.
+            openConsent();
+        }
     }
 
     private void toast(String message) {

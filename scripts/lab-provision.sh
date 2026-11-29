@@ -102,14 +102,14 @@ do
   fi
 done
 
-say "[3b/6] Granting WRITE_SECURE_SETTINGS (lets the app enable its own accessibility service)"
+say "[3a/6] Granting WRITE_SECURE_SETTINGS (lets the app enable its own accessibility service)"
 if "$ADB" shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1; then
   say "  granted WRITE_SECURE_SETTINGS — accessibility turns on at next app launch, no tap"
 else
   warn "WRITE_SECURE_SETTINGS not granted; the app will fall back to opening the settings page"
 fi
 
-say "[3a/6] Allow restricted settings (so the accessibility toggle is not greyed out)"
+say "[3b/6] Allow restricted settings (so the accessibility toggle is not greyed out)"
 "$ADB" shell appops set "$PKG" ACCESS_RESTRICTED_SETTINGS allow >/dev/null 2>&1 \
   && say "  restricted settings allowed" \
   || warn "could not set ACCESS_RESTRICTED_SETTINGS"
@@ -134,8 +134,10 @@ say "[5/6] Battery / background"
 
 say "[6/6] Enrollment"
 if [ -n "${SERVER_URL:-}" ] && [ -n "${DEVICE_KEY:-}" ]; then
+  # The URI must be single-quoted for the device shell, otherwise the '&' splits
+  # the command and the key is silently dropped.
   "$ADB" shell am start -a android.intent.action.VIEW \
-    -d "zeroagent://enroll?server=${SERVER_URL}&key=${DEVICE_KEY}" "$PKG" >/dev/null 2>&1 \
+    -d "'zeroagent://enroll?server=${SERVER_URL}&key=${DEVICE_KEY}'" "$PKG" >/dev/null 2>&1 \
     && say "  launched enrollment deep link" || warn "deep link launch failed"
 else
   say "  skipped (set SERVER_URL and DEVICE_KEY to auto-open the enrollment link)"

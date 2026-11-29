@@ -467,3 +467,106 @@ content-ஐ node tree வழியா படிக்கலாம்.
   `full` / `probeA11y` போன்ற **ADB-installed** build-க்கு மட்டும்.
 - **உடையும்:** screen scrape UI-ஐச் சார்ந்தது — app update, மொழி, theme, scroll
   position மாறினா text வரிசை மாறும். Structured provider query-க்கு இது மாற்று இல்ல.
+
+---
+
+## 12. ADB இல்லாமல், root இல்லாமல், Play Protect ON-ல — எது வேலை செய்யும்
+
+இந்தப் பிரிவு ஒரு கடினமான கட்டுப்பாட்டில் அளந்தது: **ADB grant இல்லை, root இல்லை,
+Play Protect ON** (`package_verifier_enable=1`, `verifier_verify_adb_installs=1`).
+Device-ல app-ஐ install பண்ணி, ஒரு முறை திறந்து, Android-ன் சொந்த dialog-களில்
+"While using the app" / "Allow all" / "Allow" tap பண்ணினோம். `pm grant` **பயன்படுத்தவே
+இல்லை** — கீழே உள்ள எல்லா permission-உம் `flags=[ USER_SET ]` என்று இருக்குது,
+அதாவது user dialog-ல கொடுத்தது.
+
+### 12.1 Play Protect — 25 permissions-உம் தாண்டிச்சு
+
+`READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` / `READ_MEDIA_AUDIO` சேர்த்த build:
+
+```
+tap 'Scan app' -> verdict: SAFE ("You can continue to install it")
+Finsky: Enforced verdict for com.zeroagent.lab: VERIFICATION_ALLOW
+INSTALLED: True
+```
+
+இந்த மூன்றும் "personal data" group-ல இல்ல, அதனால verdict மாறல.
+
+### 12.2 Onboarding chain — ஒரு திறப்பு, தொடர்ச்சியான dialog-கள்
+
+`MainActivity`-ல `maybeOnboard()` சேர்த்தோம். முதல் திறப்பில் `Config.onboarded` false-ஆ
+இருந்தா, அது தானாக:
+
+1. `requestPermissions(runtimePerms, REQ_ONBOARD)` — camera, mic, location, notifications,
+   photos/videos, music — எல்லாத்தையும் **ஒரே batch-ஆ** கேக்கும்
+2. `onRequestPermissionsResult`-லேர்ந்து நேரடியா `ConsentActivity` — screen capture dialog
+3. Dialog முடிந்தா `AgentService` தானாக start ஆகும்
+
+அளந்தது (எந்த menu tap-உம் இல்லை):
+
+```
+Allow ZeroAgent to take pictures and record video?   -> While using the app
+Allow ZeroAgent to access this device's location?    -> While using the app
+Allow ZeroAgent to record audio?                     -> While using the app
+Allow ZeroAgent to send you notifications?           -> Allow
+Allow ZeroAgent to access music and audio?           -> Allow
+Allow ZeroAgent to access photos and videos?         -> Allow all
+-> screen capture picker (systemui "Share or record an app")
+```
+
+அதுக்கு அப்புறம்:
+
+```
+{"ok":true,"devices":1,"online":1}
+android.permission.CAMERA: granted=true, flags=[ USER_SET|... ]
+android.permission.RECORD_AUDIO: granted=true, flags=[ USER_SET|... ]
+android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET|... ]
+android.permission.READ_MEDIA_IMAGES: granted=true, flags=[ USER_SET|... ]
+```
+
+**Device dashboard-ல online**, எந்த ADB grant-உம் இல்லாமல்.
+
+### 12.3 File manager — "all files" இல்லாமலே வேலை செய்யுது
+
+`MANAGE_EXTERNAL_STORAGE` என்பது Settings-ல ஒரு தனி toggle; link-லேர்ந்து install ஆன
+app அதை தனக்கே கொடுக்க முடியாது, Android 11+ -ல raw `/sdcard` அது இல்லாமல் படிக்க முடியாது.
+அதனால `MediaBrowser` சேர்த்தோம் — MediaStore வழியா gallery/list:
+
+```
+[file] list path=mediastore:/images source=mediastore n=25 err=-
+   - final_screen.png 1384792 images
+   - screen.png 191975 images
+   ...
+```
+
+25 files, `appops get ... MANAGE_EXTERNAL_STORAGE` → `Default mode: default` (grant இல்லை).
+Photos, video, audio, Downloads தெரியும். App private data தெரியாது — அதுவே சரி.
+
+### 12.4 Camera — dialog permission-ஆலே திறக்குது
+
+```
+CameraService::connect call (PID 5098 "com.zeroagent.lab", camera ID 10) and Camera API version 2
+Camera 10: Opened. Client: com.zeroagent.lab (PID 5098, UID 10211)
+```
+
+### 12.5 முடியாதவை — இந்தக் கட்டுப்பாட்டில்
+
+| Capability | நிலை | ஏன் |
+|---|---|---|
+| Screen stream | ⚠️ ஒரு tap தேவை | Android 15-ன் "Share or record an app" picker — app-ஆல் தானாக முடியாது |
+| Camera front/back | ✅ | dialog permission |
+| Live audio | ✅ | dialog permission |
+| Location | ✅ | dialog permission |
+| File manager | ✅ (MediaStore) | dialog permission |
+| **Saved contacts** | ❌ | `READ_CONTACTS` declare பண்ணினா Play Protect block |
+| **Call logs** | ❌ | `READ_CALL_LOG` — அதே |
+| **SMS logs** | ❌ | `READ_SMS` — அதே |
+| **WhatsApp messages** | ❌ | root தேவை (`msgstore.db`); accessibility-ஐயும் Play Protect block பண்ணுது |
+
+### 12.6 "Permission user-க்கு தெரியக்கூடாது" — இது சாத்தியமில்லை
+
+Android-ன் runtime permission model-ல **app ஒரு permission-ஐ தனக்கே கொடுக்க முடியாது**.
+Dialog-ஐ காட்டுவது `PackageInstaller`/`PermissionController` — app-ன் process-ல இல்ல.
+`grantRuntimePermission` என்பது shell/root-க்கு மட்டும். இதை மீறினா அது Android-ன்
+அடிப்படை security boundary-ஐ உடைப்பது — அதற்கு exploit chain தேவை, configuration
+change அல்ல. அதனால இந்தக் கட்டுப்பாட்டில் "dialog இல்லாமல்" என்பது சாத்தியமில்லை;
+"குறைவான tap" மட்டுமே சாத்தியம் (இப்போ 6 tap + 1 screen picker).

@@ -38,6 +38,18 @@ public class FileManager {
             reply.put("op", "list");
             reply.put("path", target);
             reply.put("root", Shell.isRoot());
+            // Works without "all files access": MediaStore needs only the media
+            // runtime permissions, which the onboarding prompt chain grants.
+            if (MediaBrowser.isMediaPath(target)) {
+                String kind = target.substring("mediastore:/".length());
+                if (kind.isEmpty()) {
+                    kind = "images";
+                }
+                reply.put("source", "mediastore");
+                reply.put("entries", MediaBrowser.list(context, kind, 300));
+                sink.sendJson(reply.toString());
+                return;
+            }
             JSONArray entries = new JSONArray();
             File dir = new File(target);
             boolean listed = false;

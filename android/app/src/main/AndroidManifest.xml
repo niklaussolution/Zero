@@ -39,6 +39,21 @@
     <!-- File manager -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!--
+      MediaStore browsing without "all files access".
+
+      MANAGE_EXTERNAL_STORAGE needs a separate Settings toggle that a link-installed
+      app cannot grant itself, and from Android 11 the raw /sdcard tree is
+      unreadable without it. These three runtime permissions instead expose the
+      user's photos, videos and audio through MediaStore, so the dashboard file
+      view still works after the ordinary permission prompts. They are not part of
+      the personal-data group that trips Play Protect (measured: the build still
+      shows "You can continue to install it").
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
